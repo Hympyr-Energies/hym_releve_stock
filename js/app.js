@@ -203,7 +203,7 @@ function renderReleve() {
       <div class="fields three" style="margin-top:20px">
         <label class="field">Stock au<input class="in" type="date" id="rDate" value="${esc(S.date)}" max="${ajouterJours(aujourdhui(), 1)}" ${lecture ? 'disabled' : ''}></label>
         <label class="field">Relevé effectué par<input class="in" id="rPar" maxlength="80" value="${esc(S.par)}" placeholder="Nom de la personne" ${lecture ? 'disabled' : ''}></label>
-        <label class="field">Commentaire<span class="hint">Facultatif, visible dans les archives</span><input class="in" id="rCom" maxlength="500" value="${esc(S.commentaire)}" placeholder="Livraison en cours, jauge en panne…" ${lecture ? 'disabled' : ''}></label>
+        <label class="field">Commentaire<input class="in" id="rCom" maxlength="500" value="${esc(S.commentaire)}" placeholder="Livraison en cours, jauge en panne…" ${lecture ? 'disabled' : ''}></label>
       </div>
       <div id="rExiste"></div>
     </div>
