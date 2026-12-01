@@ -47,7 +47,7 @@ const S = {
   user: null, email: '', nom: '', role: null, admin: false, saisie: false,
   fiches: [], releves: [], journal: [],
   tab: 'releve', depot: store.get('rs-depot', 1), date: aujourdhui(), form: {}, par: '', commentaire: '', edit: null, apres: null, envoi: false,
-  d: { periode: store.get('rs-d-periode', '3m'), depot: store.get('rs-d-depot', 'tous'), vue: store.get('rs-d-vue', 'produit') },
+  d: { periode: (p => ['3m', '6m', '1a', '2a', 'tout'].includes(p) ? p : '1a')(store.get('rs-d-periode', '1a')), depot: store.get('rs-d-depot', 'tous'), vue: store.get('rs-d-vue', 'produit') },
   archDepot: 'tous', archAnnee: 'tout', archDate: null, histFiltre: 'tout'
 };
 const TABS = [['releve', 'Relevé', 'form'], ['donnees', 'Données', 'chart'], ['archives', 'Archives', 'archive'], ['historique', 'Historique', 'clock']];
@@ -354,9 +354,10 @@ function nouveauReleve() { S.apres = null; S.edit = null; S.date = aujourdhui();
 /* =====================================================================
    ONGLET DONNÉES
    ===================================================================== */
-const PERIODES = [['1m', '1 mois', 31], ['3m', '3 mois', 92], ['6m', '6 mois', 183], ['1a', '1 an', 366], ['tout', 'Tout', null]];
+/* Relevé mensuel : pas de fenêtre d'un mois (un seul point), la vue par défaut couvre un an. */
+const PERIODES = [['3m', '3 mois', 92], ['6m', '6 mois', 183], ['1a', '1 an', 366], ['2a', '2 ans', 731], ['tout', 'Tout', null]];
 let chEvo = null;
-function fenetreDebut() { const p = PERIODES.find(x => x[0] === S.d.periode) || PERIODES[1]; return p[2] ? ajouterJours(aujourdhui(), -p[2]) : null; }
+function fenetreDebut() { const p = PERIODES.find(x => x[0] === S.d.periode) || PERIODES[2]; return p[2] ? ajouterJours(aujourdhui(), -p[2]) : null; }
 function renderDonnees() {
   seg($('#dPeriode'), PERIODES.map(p => [p[0], p[1]]), S.d.periode, k => { S.d.periode = k; store.set('rs-d-periode', k); renderDonneesCorps(true); });
   if (S.d.depot !== 'tous' && !fiche(S.d.depot)) S.d.depot = 'tous';
@@ -384,13 +385,27 @@ function tauxReleve(r) {
   const st = rows.reduce((a, x) => a + x.litres, 0), cap = rows.reduce((a, x) => a + x.capacite, 0);
   return { stock: st, capacite: cap, taux: cap ? st / cap : null };
 }
+/* Relevé mensuel (fin de mois) : un relevé fait entre le 26 et le 5 du mois suivant compte pour la clôture du mois.
+   Vert : la dernière clôture attendue (mois précédent, ou mois en cours à partir du 26) est relevée ; orange : un mois de retard ; rouge : au-delà. */
+const MOIS_FR = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
+function moisCloture(iso) {
+  const [a, m, j] = iso.split('-').map(Number);
+  const k = a * 12 + (m - 1);
+  return j <= 5 ? k - 1 : k;
+}
+function fraicheur(iso) {
+  const t = aujourdhui(), attendu = +t.slice(8, 10) >= 26 ? moisCloture(t) : moisCloture(t.slice(0, 8) + '01');
+  const retard = attendu - moisCloture(iso);
+  return retard <= 0 ? 'ok' : retard === 1 ? 'warn' : 'err';
+}
+const libelleCloture = iso => { const k = moisCloture(iso); return 'clôture ' + MOIS_FR[k % 12]; };
 function renderEtat() {
   $('#dEtat').innerHTML = S.fiches.map(f => {
     const r = relevesDe(f.code)[0];
     if (!r) return `<button type="button" class="tile dep-t vide" data-dep="${f.code}"><span class="num-d">${f.code}</span><div><b>${esc(f.nom)}</b><span class="s">Aucun relevé</span></div></button>`;
-    const n = ecartJours(r.date_stock, aujourdhui()), cls = n <= 7 ? 'ok' : n <= 14 ? 'warn' : 'err', t = tauxReleve(r), tot = r.totaux || {};
+    const cls = fraicheur(r.date_stock), t = tauxReleve(r), tot = r.totaux || {};
     return `<button type="button" class="tile dep-t ${S.d.depot === f.code ? 'on' : ''}" data-dep="${f.code}">
-      <div class="dep-h"><span class="num-d">${f.code}</span><div><b>${esc(f.nom)}</b><span class="s">${C.dateFr(r.date_stock)} <span class="chip ${cls}">${age(r.date_stock)}</span></span></div></div>
+      <div class="dep-h"><span class="num-d">${f.code}</span><div><b>${esc(f.nom)}</b><span class="s">${C.dateFr(r.date_stock)} <span class="chip ${cls}" title="Relevé ${age(r.date_stock)}">${libelleCloture(r.date_stock)}</span></span></div></div>
       <div class="dep-v"><b>${t.taux === null ? '—' : Math.round(t.taux * 100) + ' %'}</b><span class="s">${C.m3(t.stock)} m³ en cuve sur ${C.m3(t.capacite)} m³ relevés</span></div>
       <span class="jb big"><i style="width:${t.taux === null ? 0 : Math.min(100, t.taux * 100).toFixed(1)}%"></i></span>
       <div class="pchips sm">${C.ORDRE_PRODUITS.filter(p => tot[p]).map(p => `<span class="pchip" style="--c:${C.PRODUITS[p].couleur}"><i></i>${esc(C.PRODUITS[p].court)} <b>${C.m3(tot[p])} m³</b></span>`).join('')}</div></button>`;
@@ -500,7 +515,7 @@ function renderConso() {
    ===================================================================== */
 function renderArchives() {
   const n = S.releves.length;
-  $('#archCount').textContent = n; $('#archRing').style.strokeDashoffset = 263.9 * (1 - Math.min(1, n / (S.fiches.length * 52 || 1))); // objectif : un relevé par dépôt et par semaine sur un an
+  $('#archCount').textContent = n; $('#archRing').style.strokeDashoffset = 263.9 * (1 - Math.min(1, n / (S.fiches.length * 12 || 1))); // objectif : un relevé par dépôt et par mois (fin de mois) sur un an
   seg($('#archDepot'), [['tous', 'Tous'], ...S.fiches.map(f => [f.code, f.court])], S.archDepot, k => { S.archDepot = k === 'tous' ? 'tous' : +k; fondu([$('#archList')], () => listeArchives(false)); });
   const annees = [...new Set(S.releves.map(r => r.date_stock.slice(0, 4)))].sort().reverse();
   if (S.archAnnee !== 'tout' && !annees.includes(S.archAnnee)) S.archAnnee = 'tout';
