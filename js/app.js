@@ -45,9 +45,9 @@ const isoJour = d => { const p = n => String(n).padStart(2, '0'); return `${d.ge
 const aujourdhui = () => isoJour(new Date());
 const S = {
   user: null, email: '', nom: '', role: null, admin: false, saisie: false,
-  fiches: [], releves: [], journal: [],
+  fiches: [], releves: [], journal: [], frequence: 'mensuel',
   tab: 'releve', depot: store.get('rs-depot', 1), date: aujourdhui(), form: {}, par: '', commentaire: '', edit: null, apres: null, envoi: false,
-  d: { periode: (p => ['3m', '6m', '1a', '2a', 'tout'].includes(p) ? p : '1a')(store.get('rs-d-periode', '1a')), depot: store.get('rs-d-depot', 'tous'), vue: store.get('rs-d-vue', 'produit') },
+  d: { periode: store.get('rs-d-periode', null), depot: store.get('rs-d-depot', 'tous'), vue: store.get('rs-d-vue', 'produit') },
   archDepot: 'tous', archAnnee: 'tout', archDate: null, histFiltre: 'tout'
 };
 const TABS = [['releve', 'Relevé', 'form'], ['donnees', 'Données', 'chart'], ['archives', 'Archives', 'archive'], ['historique', 'Historique', 'clock']];
@@ -354,11 +354,43 @@ function nouveauReleve() { S.apres = null; S.edit = null; S.date = aujourdhui();
 /* =====================================================================
    ONGLET DONNÉES
    ===================================================================== */
-/* Relevé mensuel : pas de fenêtre d'un mois (un seul point), la vue par défaut couvre un an. */
-const PERIODES = [['3m', '3 mois', 92], ['6m', '6 mois', 183], ['1a', '1 an', 366], ['2a', '2 ans', 731], ['tout', 'Tout', null]];
+/* Rythme de relevé choisi par la direction (réglage partagé, modifiable par un administrateur).
+   Il fixe les périodes proposées, la période par défaut, l'objectif annuel des archives et la règle de fraîcheur. */
+const FREQUENCES = {
+  hebdomadaire: { libelle: 'Hebdomadaire', court: 'hebdomadaire', parAn: 52, defaut: '3m',
+    periodes: [['1m', '1 mois', 31], ['3m', '3 mois', 92], ['6m', '6 mois', 183], ['1a', '1 an', 366], ['tout', 'Tout', null]] },
+  mensuel: { libelle: 'Mensuel (fin de mois)', court: 'mensuel', parAn: 12, defaut: '1a',
+    periodes: [['3m', '3 mois', 92], ['6m', '6 mois', 183], ['1a', '1 an', 366], ['2a', '2 ans', 731], ['tout', 'Tout', null]] }
+};
+const freq = () => FREQUENCES[S.frequence] || FREQUENCES.mensuel;
+let PERIODES = freq().periodes;
+/* Remet la période choisie dans les bornes du rythme en vigueur. */
+function caleFrequence() {
+  PERIODES = freq().periodes;
+  if (!PERIODES.some(p => p[0] === S.d.periode)) S.d.periode = freq().defaut;
+}
 let chEvo = null;
-function fenetreDebut() { const p = PERIODES.find(x => x[0] === S.d.periode) || PERIODES[2]; return p[2] ? ajouterJours(aujourdhui(), -p[2]) : null; }
+function fenetreDebut() { const p = PERIODES.find(x => x[0] === S.d.periode) || PERIODES.find(x => x[0] === freq().defaut); return p[2] ? ajouterJours(aujourdhui(), -p[2]) : null; }
+/* Rythme de relevé : choix d'un administrateur (enregistré en base, journalisé), affiché pour tous. */
+function renderFrequence() {
+  const f = freq();
+  $('#dFreqTxt').textContent = S.frequence === 'hebdomadaire'
+    ? 'Rythme hebdomadaire : pastille verte jusqu\'à 7 jours, orange jusqu\'à 14, rouge au-delà.'
+    : 'Rythme mensuel : un relevé du 26 au 5 du mois suivant compte pour la clôture du mois ; orange avec un mois de retard, rouge au-delà.';
+  if (!S.admin) { $('#dFreq').innerHTML = `<span class="chip">${ic('clock')}Relevé ${esc(f.court)}</span>`; return; }
+  if (!$('#dFreq .seg')) $('#dFreq').innerHTML = '<div class="seg glass glide" id="dFreqSeg" aria-label="Rythme de relevé"></div>';
+  seg($('#dFreqSeg'), Object.entries(FREQUENCES).map(([k, v]) => [k, v.libelle]), S.frequence, changerFrequence);
+}
+async function changerFrequence(k) {
+  if (k === S.frequence) return;
+  const avant = S.frequence;
+  S.frequence = k; caleFrequence(); renderDonnees();
+  const { error } = await sb.rpc('rs_definir_frequence', { p_frequence: k });
+  if (error) { S.frequence = avant; caleFrequence(); renderDonnees(); toast(error.message || 'Rythme non enregistré', 'alert'); return; }
+  toast(`Rythme de relevé : ${FREQUENCES[k].libelle.toLowerCase()}`); chargerJournal();
+}
 function renderDonnees() {
+  renderFrequence();
   seg($('#dPeriode'), PERIODES.map(p => [p[0], p[1]]), S.d.periode, k => { S.d.periode = k; store.set('rs-d-periode', k); renderDonneesCorps(true); });
   if (S.d.depot !== 'tous' && !fiche(S.d.depot)) S.d.depot = 'tous';
   renderDonneesCorps();
@@ -385,8 +417,10 @@ function tauxReleve(r) {
   const st = rows.reduce((a, x) => a + x.litres, 0), cap = rows.reduce((a, x) => a + x.capacite, 0);
   return { stock: st, capacite: cap, taux: cap ? st / cap : null };
 }
-/* Relevé mensuel (fin de mois) : un relevé fait entre le 26 et le 5 du mois suivant compte pour la clôture du mois.
-   Vert : la dernière clôture attendue (mois précédent, ou mois en cours à partir du 26) est relevée ; orange : un mois de retard ; rouge : au-delà. */
+/* Fraîcheur du dernier relevé d'un dépôt, selon le rythme en vigueur.
+   Hebdomadaire : vert jusqu'à 7 jours, orange jusqu'à 14, rouge au-delà.
+   Mensuel (fin de mois) : un relevé fait entre le 26 et le 5 du mois suivant compte pour la clôture du mois ;
+   vert si la dernière clôture attendue est relevée (mois précédent, ou mois en cours à partir du 26), orange avec un mois de retard, rouge au-delà. */
 const MOIS_FR = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
 function moisCloture(iso) {
   const [a, m, j] = iso.split('-').map(Number);
@@ -394,18 +428,20 @@ function moisCloture(iso) {
   return j <= 5 ? k - 1 : k;
 }
 function fraicheur(iso) {
-  const t = aujourdhui(), attendu = +t.slice(8, 10) >= 26 ? moisCloture(t) : moisCloture(t.slice(0, 8) + '01');
+  const t = aujourdhui();
+  if (S.frequence === 'hebdomadaire') { const n = ecartJours(iso, t); return n <= 7 ? 'ok' : n <= 14 ? 'warn' : 'err'; }
+  const attendu = +t.slice(8, 10) >= 26 ? moisCloture(t) : moisCloture(t.slice(0, 8) + '01');
   const retard = attendu - moisCloture(iso);
   return retard <= 0 ? 'ok' : retard === 1 ? 'warn' : 'err';
 }
-const libelleCloture = iso => { const k = moisCloture(iso); return 'clôture ' + MOIS_FR[k % 12]; };
+const libelleFraicheur = iso => S.frequence === 'hebdomadaire' ? age(iso) : 'clôture ' + MOIS_FR[moisCloture(iso) % 12];
 function renderEtat() {
   $('#dEtat').innerHTML = S.fiches.map(f => {
     const r = relevesDe(f.code)[0];
     if (!r) return `<button type="button" class="tile dep-t vide" data-dep="${f.code}"><span class="num-d">${f.code}</span><div><b>${esc(f.nom)}</b><span class="s">Aucun relevé</span></div></button>`;
     const cls = fraicheur(r.date_stock), t = tauxReleve(r), tot = r.totaux || {};
     return `<button type="button" class="tile dep-t ${S.d.depot === f.code ? 'on' : ''}" data-dep="${f.code}">
-      <div class="dep-h"><span class="num-d">${f.code}</span><div><b>${esc(f.nom)}</b><span class="s">${C.dateFr(r.date_stock)} <span class="chip ${cls}" title="Relevé ${age(r.date_stock)}">${libelleCloture(r.date_stock)}</span></span></div></div>
+      <div class="dep-h"><span class="num-d">${f.code}</span><div><b>${esc(f.nom)}</b><span class="s">${C.dateFr(r.date_stock)} <span class="chip ${cls}" title="Relevé ${age(r.date_stock)}">${libelleFraicheur(r.date_stock)}</span></span></div></div>
       <div class="dep-v"><b>${t.taux === null ? '—' : Math.round(t.taux * 100) + ' %'}</b><span class="s">${C.m3(t.stock)} m³ en cuve sur ${C.m3(t.capacite)} m³ relevés</span></div>
       <span class="jb big"><i style="width:${t.taux === null ? 0 : Math.min(100, t.taux * 100).toFixed(1)}%"></i></span>
       <div class="pchips sm">${C.ORDRE_PRODUITS.filter(p => tot[p]).map(p => `<span class="pchip" style="--c:${C.PRODUITS[p].couleur}"><i></i>${esc(C.PRODUITS[p].court)} <b>${C.m3(tot[p])} m³</b></span>`).join('')}</div></button>`;
@@ -515,7 +551,7 @@ function renderConso() {
    ===================================================================== */
 function renderArchives() {
   const n = S.releves.length;
-  $('#archCount').textContent = n; $('#archRing').style.strokeDashoffset = 263.9 * (1 - Math.min(1, n / (S.fiches.length * 12 || 1))); // objectif : un relevé par dépôt et par mois (fin de mois) sur un an
+  $('#archCount').textContent = n; $('#archRing').style.strokeDashoffset = 263.9 * (1 - Math.min(1, n / (S.fiches.length * freq().parAn || 1))); // objectif : un an de relevés au rythme en vigueur
   seg($('#archDepot'), [['tous', 'Tous'], ...S.fiches.map(f => [f.code, f.court])], S.archDepot, k => { S.archDepot = k === 'tous' ? 'tous' : +k; fondu([$('#archList')], () => listeArchives(false)); });
   const annees = [...new Set(S.releves.map(r => r.date_stock.slice(0, 4)))].sort().reverse();
   if (S.archAnnee !== 'tout' && !annees.includes(S.archAnnee)) S.archAnnee = 'tout';
@@ -592,7 +628,7 @@ async function supprimer(id) {
    ONGLET HISTORIQUE
    ===================================================================== */
 function renderHistorique() {
-  seg($('#histFiltre'), [['tout', 'Tout'], ['releve', 'Relevés'], ['acces', 'Accès']], S.histFiltre, k => { S.histFiltre = k; fondu([$('#histList')], () => listeHistorique(false)); });
+  seg($('#histFiltre'), [['tout', 'Tout'], ['releve', 'Relevés'], ['acces', 'Accès et réglages']], S.histFiltre, k => { S.histFiltre = k; fondu([$('#histList')], () => listeHistorique(false)); });
   listeHistorique(false);
 }
 function decrireJournal(e) {
@@ -614,6 +650,7 @@ function decrireJournal(e) {
       return { i: 'edit', c: '', t: `Relevé modifié · ${nom}, stock au ${C.dateFr(d.date_stock)}`, p: `Relevé n° ${d.releve_id}`, l: l.slice(0, 20) };
     }
     case 'releve_supprime': return { i: 'trash', c: 'err', t: `Relevé supprimé · ${nom}, stock au ${C.dateFr(d.date_stock)}`, p: `Relevé n° ${d.releve_id} · copie complète conservée`, l: d.copie && d.copie.totaux ? [tot(d.copie.totaux)] : [] };
+    case 'frequence_modifiee': return { i: 'clock', c: '', t: `Rythme de relevé · ${(FREQUENCES[d.apres] || {}).libelle || d.apres}`, p: d.avant ? `Avant : ${((FREQUENCES[d.avant] || {}).libelle || d.avant).toLowerCase()}` : '', l: [] };
     case 'acces_ajoute': return { i: 'key', c: 'acces', t: `Accès ajouté · ${d.email || ''}`, p: `Rôle : ${ROLE_L[d.role] || d.role}${d.expire_le ? ` jusqu'au ${dateHeure(d.expire_le).j}` : ''}`, l: [] };
     case 'acces_modifie': return { i: 'key', c: 'acces', t: `Accès modifié · ${d.email || ''}`, p: `${ROLE_L[d.role_avant] || d.role_avant || ''} → ${ROLE_L[d.role] || d.role}${d.expire_le ? ` jusqu'au ${dateHeure(d.expire_le).j}` : ''}`, l: [] };
     case 'acces_retire': return { i: 'key', c: 'acces', t: `Accès retiré · ${d.email || ''}`, p: `Rôle retiré : ${ROLE_L[d.role_avant] || d.role_avant || ''}`, l: [] };
@@ -622,7 +659,7 @@ function decrireJournal(e) {
 }
 function listeHistorique(anim) {
   const box = $('#histList');
-  const fl = { tout: () => true, releve: e => e.action.startsWith('releve'), acces: e => e.action.startsWith('acces') }[S.histFiltre];
+  const fl = { tout: () => true, releve: e => e.action.startsWith('releve'), acces: e => e.action.startsWith('acces') || e.action === 'frequence_modifiee' }[S.histFiltre];
   const l = S.journal.filter(fl);
   if (!l.length) { box.innerHTML = `<div class="empty"><span class="ic">${ic('clock')}</span><h3>Rien pour le moment</h3><p>Chaque relevé et chaque changement d'accès sera consigné ici, avec sa date et son heure.</p></div>`; return; }
   box.innerHTML = l.map(e => { const x = decrireJournal(e), { j, h } = dateHeure(e.le);
@@ -686,14 +723,18 @@ $('#ticketForm').onsubmit = async e => {
    DONNÉES ET CONNEXION
    ===================================================================== */
 async function chargerTout() {
-  const [f, r, j] = await Promise.all([
+  const [f, r, j, q] = await Promise.all([
     sb.from('rs_fiches').select('*').order('ordre'),
     sb.from('rs_releves').select('*').order('date_stock', { ascending: false }).limit(5000),
-    sb.from('rs_journal').select('*').order('le', { ascending: false }).limit(500)
+    sb.from('rs_journal').select('*').order('le', { ascending: false }).limit(500),
+    sb.from('rs_parametres').select('valeur').eq('cle', 'frequence').maybeSingle()
   ]);
   if (f.error || r.error) throw f.error || r.error;
   S.fiches = (f.data || []).map(x => ({ code: x.code, nom: x.nom, court: x.court, jauge: x.jauge, lignes: x.lignes }));
   S.releves = r.data || []; S.journal = j.data || []; trier();
+  // Table absente (SQL 22 pas encore exécuté) ou valeur inconnue : rythme mensuel.
+  S.frequence = !q.error && q.data && FREQUENCES[q.data.valeur] ? q.data.valeur : 'mensuel';
+  caleFrequence();
   if (!fiche(S.depot) && S.fiches.length) S.depot = S.fiches[0].code;
 }
 async function chargerJournal() {
