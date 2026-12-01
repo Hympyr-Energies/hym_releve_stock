@@ -15,6 +15,7 @@ Adresse : https://hympyr-energies.github.io/hym_releve_stock/ · accès par le p
 ## Règles
 
 - Un seul relevé par dépôt et par date. Pas de date dans le futur.
+- Rythme de relevé réglable par un administrateur (onglet Données, État des dépôts) : **mensuel** (par défaut, fin de mois) ou **hebdomadaire**. Il est enregistré dans `rs_parametres` (SQL 22) et tracé dans l'historique. Il fixe la pastille de fraîcheur (mensuel : un relevé du 26 au 5 du mois suivant compte pour la clôture du mois, orange avec un mois de retard, rouge au-delà ; hebdomadaire : vert jusqu'à 7 jours, orange jusqu'à 14), les périodes proposées et l'objectif annuel des archives (12 ou 52 relevés par dépôt).
 - Litres : nombre positif, 2 décimales au plus, jamais au-delà de la capacité de la cuve. Les 2 cuves GNR de 60 m³ de Saint-Sulpice, reliées à une jauge commune, se relèvent en un seul total (120 m³ au plus).
 - Prix moyen : 4 décimales au plus. Immatriculation en majuscules.
 - Chaque relevé conserve une copie des lignes de la fiche du jour : si une fiche change plus tard (cuve ajoutée, capacité corrigée), les anciens relevés et leurs PDF restent identiques.
