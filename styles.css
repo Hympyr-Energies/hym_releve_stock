@@ -559,3 +559,4 @@ h3.mois:first-child{margin-top:0}
 @media (max-width:1100px){.fl:not(.cam),.fl.p:not(.cam),.fl.j:not(.cam),.fl.j.p:not(.cam){grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
 @media (max-width:520px){.fl:not(.cam),.fl.p:not(.cam),.fl.j:not(.cam),.fl.j.p:not(.cam){grid-template-columns:minmax(0,1fr)}}
 @media (min-width:861px){#rBar{bottom:96px}}   /* au-dessus du bouton « Envoyer un ticket », qui masquait « Enregistrer » */
+#rSecs{display:flex;flex-direction:column;gap:24px}   /* même espacement que les autres blocs : les sections ne se touchent jamais */
