@@ -75,9 +75,16 @@ function setupInd(box) {
 addEventListener('resize', () => $$('.seg,.tabs').forEach(b => { if (b._ind) place(b._ind, $('button.on', b), true); }));
 /* Segment animé générique : items [[clé, libellé, couleur?]] */
 function seg(box, items, actif, surChoix) {
-  box.innerHTML = items.map(([k, l, c]) => `<button type="button" data-k="${esc(k)}" class="${String(k) === String(actif) ? 'on' : ''}" role="tab" aria-selected="${String(k) === String(actif)}">${c ? `<span class="dot" style="background:${c}"></span>` : ''}${esc(l)}</button>`).join('');
-  setupInd(box); setupGlide(box);
-  requestAnimationFrame(() => place(box._ind, $('button.on', box), true));
+  const sig = JSON.stringify(items);
+  if (box._sig === sig && box.contains(box._ind)) {   // mêmes boutons : l'indicateur glisse vers le nouveau choix au lieu de sauter
+    const b = $$('button[data-k]', box).find(x => x.dataset.k === String(actif));
+    $$('button[data-k]', box).forEach(x => { x.classList.toggle('on', x === b); x.setAttribute('aria-selected', x === b); });
+    place(box._ind, b, false);
+  } else {
+    box.innerHTML = items.map(([k, l, c]) => `<button type="button" data-k="${esc(k)}" class="${String(k) === String(actif) ? 'on' : ''}" role="tab" aria-selected="${String(k) === String(actif)}">${c ? `<span class="dot" style="background:${c}"></span>` : ''}${esc(l)}</button>`).join('');
+    box._sig = sig; setupInd(box); setupGlide(box);
+    requestAnimationFrame(() => place(box._ind, $('button.on', box), true));
+  }
   box.onclick = e => { const b = e.target.closest('button[data-k]'); if (!b || b.classList.contains('on')) return;
     $$('button', box).forEach(x => { x.classList.toggle('on', x === b); x.setAttribute('aria-selected', x === b); }); place(box._ind, b, false); surChoix(b.dataset.k); };
 }
@@ -182,7 +189,6 @@ function renderReleve() {
   const f = fiche(S.depot);
   if (!f) { v.innerHTML = `<div class="empty glass panel"><span class="ic">${ic('alert')}</span><h3>Aucune fiche de dépôt</h3><p>Les fiches des dépôts ne sont pas encore installées : exécutez le script 20_releve_stock.sql dans Supabase.</p></div>`; return; }
   const lecture = !S.saisie && !S.edit, ed = S.edit;
-  const lignes = lignesForm(), secs = C.sections(lignes), jauge = jaugeForm(), prix = C.aPrix(lignes);
   v.innerHTML = `
     <div class="head glass" data-st>
       <div class="txt"><span class="label">${ed ? `Modification · relevé n° ${ed.id}` : 'Nouveau relevé'}</span>
@@ -201,23 +207,46 @@ function renderReleve() {
       </div>
       <div id="rExiste"></div>
     </div>
-    ${secs.map(s => `<div class="panel glass sec-r" data-st><div class="sec-t"><h2>${esc(s.titre)}</h2>${s.titre === 'Camions' ? '<span class="s">Immatriculation et litres par produit dans la cuve du camion</span>' : ''}</div>
-      <div class="flist">${s.lignes.map(l => ligneForm(l, { jauge, prix, lecture })).join('')}</div></div>`).join('')}
+    <div id="rSecs">${sectionsHTML()}</div>
     <div class="calc-bar glass" id="rBar">
       <span id="rBarTxt"></span>
       <div class="btn-row">${ed ? `<button class="btn ghost sm mag" data-act="annuler-edit">Annuler</button>` : `<button class="btn ghost sm mag" data-act="vider" ${lecture ? 'disabled' : ''}>Vider la fiche</button>`}
         <button class="btn sm mag" id="rSave" ${lecture ? 'disabled' : ''}>${ic('check')}${ed ? 'Enregistrer la modification' : 'Enregistrer le relevé'}</button></div>
     </div>`;
-  if (!ed) seg($('#rDepot'), S.fiches.map(x => [x.code, `${x.code} · ${x.court}`]), S.depot, k => { S.depot = +k; store.set('rs-depot', S.depot); chargerBrouillon(); rerenderForm(); });
-  $('#rDate').onchange = e => { if (!e.target.value) return; S.date = e.target.value; if (!S.edit) chargerBrouillon(); rerenderForm(); };
+  if (!ed) seg($('#rDepot'), S.fiches.map(x => [x.code, `${x.code} · ${x.court}`]), S.depot, k => { S.depot = +k; store.set('rs-depot', S.depot); chargerBrouillon(); changerFiche(); });
+  $('#rDate').onchange = e => { if (!e.target.value) return; S.date = e.target.value; if (!S.edit) chargerBrouillon(); changerFiche(); };
   $('#rPar').oninput = e => { S.par = e.target.value; sauverBrouillon(); };
   $('#rCom').oninput = e => { S.commentaire = e.target.value; sauverBrouillon(); };
   $('#rSave').onclick = enregistrer;
-  $$('.flist', v).forEach(box => box.addEventListener('input', surSaisie));
+  $('#rSecs').addEventListener('input', surSaisie);
   infoDepot(); majTout();
 }
-/* Changement de dépôt ou de date : on garde les en-têtes, on refait le formulaire */
-function rerenderForm() { const y = scrollY; renderReleve(); scrollTo({ top: y, behavior: 'instant' }); stagger($('#v-releve')); }
+/* Sections de la fiche du dépôt (ou du relevé en cours de modification) */
+function sectionsHTML() {
+  const lignes = lignesForm(), jauge = jaugeForm(), lecture = !S.saisie && !S.edit;
+  return C.sections(lignes).map(s => `<div class="panel glass sec-r" data-st><div class="sec-t"><h2>${esc(s.titre)}</h2>${s.titre === 'Camions' ? '<span class="s">Immatriculation et litres par produit dans la cuve du camion</span>' : ''}</div>
+      <div class="flist">${s.lignes.map(l => ligneForm(l, { jauge, prix: C.aPrix(s.lignes), lecture })).join('')}</div></div>`).join('');
+}
+/* Changement de dépôt, de date ou fiche vidée : l'en-tête et le sélecteur restent en place ; les sections s'effacent,
+   la nouvelle fiche arrive en cascade et la hauteur de page suit sans à-coup. Des clics rapprochés n'appliquent que le dernier. */
+let ficheJob = 0;
+async function changerFiche() {
+  const job = ++ficheJob, box = $('#rSecs'); if (!box) { renderReleve(); return; }
+  const h = box.offsetHeight; box.style.minHeight = h + 'px';
+  await Promise.all([...box.children].map((k, i) => { k.getAnimations().forEach(a => a.cancel());
+    return k.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: `translateY(${RM ? 0 : -6}px)` }],
+      { duration: RM ? 120 : 200, delay: RM ? 0 : Math.min(i, 4) * 25, easing: 'cubic-bezier(.4,0,1,1)', fill: 'forwards' }).finished.catch(() => {}); }));
+  if (job !== ficheJob) return;
+  $('#rPar').value = S.par; $('#rCom').value = S.commentaire;
+  box.innerHTML = sectionsHTML(); infoDepot(); majTout();
+  $$('.sec-r', box).forEach((k, i) => k.animate([{ opacity: 0, transform: `translateY(${RM ? 0 : 14}px)` }, { opacity: 1, transform: 'none' }],
+    { duration: RM ? 180 : 520, delay: RM ? 0 : 40 + Math.min(i, 5) * 70, easing: EASE, fill: 'backwards' }));
+  const ex = $('#rExiste > *'); if (ex) ex.animate([{ opacity: 0, transform: 'translateY(6px)' }, { opacity: 1, transform: 'none' }], { duration: RM ? 150 : 420, easing: EASE });
+  const info = $('#rInfo'); if (info) info.animate([{ opacity: 0 }, { opacity: 1 }], { duration: RM ? 120 : 360, easing: EASE });
+  box.style.minHeight = '';
+  const nh = box.offsetHeight;
+  if (!RM && nh < h) box.animate([{ minHeight: h + 'px' }, { minHeight: nh + 'px' }], { duration: 480, easing: EASE });
+}
 
 function ligneForm(l, { jauge, prix, lecture }) {
   const v = S.form[l.id] || {}, dis = lecture ? 'disabled' : '', coul = couleurLigne(l);
@@ -228,7 +257,7 @@ function ligneForm(l, { jauge, prix, lecture }) {
       ${C.PRODUITS_CAMION.map(p => { const pr = C.PRODUITS[p]; return `<label class="fl-f prod" style="--c:${pr.couleur}"><span><i class="dot" style="background:${pr.couleur}"></i>${esc(pr.court)}</span><span class="u-wrap">${inp(p, '0', 'num', `${pr.court}, litres`)}<em>L</em></span></label>`; }).join('')}
       <div class="fl-err" data-err="${l.id}"></div></div>`;
   const cap = C.capaciteLitres(l), divers = l.type === 'divers';
-  return `<div class="fl ${divers ? 'dv' : ''}" data-id="${l.id}" style="--c:${coul}">
+  return `<div class="fl ${divers ? 'dv' : ''} ${jauge && !divers ? 'j' : ''} ${prix ? 'p' : ''}" data-id="${l.id}" style="--c:${coul}">
     <div class="fl-p ${divers ? 'div' : ''}" ${divers ? '' : `style="background:${coul};color:${estClair(coul) ? '#1D2226' : '#fff'}"`}>
       <div class="fl-t"><b>${esc(nomLigne(l))}</b><span>${esc(sousLigne(l))}</span></div></div>
     <label class="fl-f lit">${l.type === 'jumelles' ? `Total des ${l.capacites.length} cuves` : 'Stock restant'}<span class="u-wrap">${inp('litres', cap ? `max ${C.litres(cap)}` : 'litres', 'num big', 'Stock restant en litres')}<em>L</em></span>
@@ -329,12 +358,21 @@ const PERIODES = [['1m', '1 mois', 31], ['3m', '3 mois', 92], ['6m', '6 mois', 1
 let chEvo = null;
 function fenetreDebut() { const p = PERIODES.find(x => x[0] === S.d.periode) || PERIODES[1]; return p[2] ? ajouterJours(aujourdhui(), -p[2]) : null; }
 function renderDonnees() {
-  seg($('#dPeriode'), PERIODES.map(p => [p[0], p[1]]), S.d.periode, k => { S.d.periode = k; store.set('rs-d-periode', k); renderDonneesCorps(); });
+  seg($('#dPeriode'), PERIODES.map(p => [p[0], p[1]]), S.d.periode, k => { S.d.periode = k; store.set('rs-d-periode', k); renderDonneesCorps(true); });
   if (S.d.depot !== 'tous' && !fiche(S.d.depot)) S.d.depot = 'tous';
   renderDonneesCorps();
 }
-function renderDonneesCorps() {
-  seg($('#dDepot'), [['tous', 'Tous'], ...S.fiches.map(f => [f.code, f.court])], S.d.depot, k => { S.d.depot = k === 'tous' ? 'tous' : +k; store.set('rs-d-depot', S.d.depot); renderDonneesCorps(); });
+/* Fondu doux : les blocs s'effacent, se mettent à jour, puis reviennent en cascade (aucun changement brutal) */
+function fondu(els, maj) {
+  els = els.filter(e => e && e.offsetParent !== null);
+  if (RM || !els.length) { maj(); return; }
+  Promise.all(els.map(e => { e.getAnimations().forEach(a => a.cancel()); return e.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 160, easing: 'cubic-bezier(.4,0,1,1)', fill: 'forwards' }).finished.catch(() => {}); }))
+    .then(() => { maj(); els.forEach((e, i) => { e.getAnimations().forEach(a => a.cancel()); e.animate([{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }], { duration: 460, delay: i * 50, easing: EASE, fill: 'backwards' }); }); });
+}
+let fonduJob = 0;
+function renderDonneesCorps(doux) {
+  if (doux) { const j = ++fonduJob; fondu(['#dEtat', '#dRemp', '#dVar', '#dConso', '#dRempSous', '#dVarSous'].map(s => $(s)), () => { if (j === fonduJob) renderDonneesCorps(); }); return; }
+  seg($('#dDepot'), [['tous', 'Tous'], ...S.fiches.map(f => [f.code, f.court])], S.d.depot, k => { S.d.depot = k === 'tous' ? 'tous' : +k; store.set('rs-d-depot', S.d.depot); renderDonneesCorps(true); });
   const vues = S.d.depot === 'tous' ? [['produit', 'Par produit'], ['depot', 'Par dépôt']] : [['produit', 'Par produit'], ['cuve', 'Par cuve']];
   if (!vues.some(v => v[0] === S.d.vue)) S.d.vue = 'produit';
   seg($('#dVue'), vues, S.d.vue, k => { S.d.vue = k; store.set('rs-d-vue', k); renderEvo(); });
@@ -357,7 +395,7 @@ function renderEtat() {
       <span class="jb big"><i style="width:${t.taux === null ? 0 : Math.min(100, t.taux * 100).toFixed(1)}%"></i></span>
       <div class="pchips sm">${C.ORDRE_PRODUITS.filter(p => tot[p]).map(p => `<span class="pchip" style="--c:${C.PRODUITS[p].couleur}"><i></i>${esc(C.PRODUITS[p].court)} <b>${C.m3(tot[p])} m³</b></span>`).join('')}</div></button>`;
   }).join('');
-  $('#dEtat').onclick = e => { const b = e.target.closest('[data-dep]'); if (!b) return; const k = +b.dataset.dep; S.d.depot = S.d.depot === k ? 'tous' : k; store.set('rs-d-depot', S.d.depot); renderDonneesCorps(); };
+  $('#dEtat').onclick = e => { const b = e.target.closest('[data-dep]'); if (!b) return; const k = +b.dataset.dep; S.d.depot = S.d.depot === k ? 'tous' : k; store.set('rs-d-depot', S.d.depot); renderDonneesCorps(true); };
 }
 function couleursTheme() {
   const dark = root.dataset.theme === 'dark';
@@ -463,10 +501,10 @@ function renderConso() {
 function renderArchives() {
   const n = S.releves.length;
   $('#archCount').textContent = n; $('#archRing').style.strokeDashoffset = 263.9 * (1 - Math.min(1, n / (S.fiches.length * 52 || 1))); // objectif : un relevé par dépôt et par semaine sur un an
-  seg($('#archDepot'), [['tous', 'Tous'], ...S.fiches.map(f => [f.code, f.court])], S.archDepot, k => { S.archDepot = k === 'tous' ? 'tous' : +k; listeArchives(true); });
+  seg($('#archDepot'), [['tous', 'Tous'], ...S.fiches.map(f => [f.code, f.court])], S.archDepot, k => { S.archDepot = k === 'tous' ? 'tous' : +k; fondu([$('#archList')], () => listeArchives(false)); });
   const annees = [...new Set(S.releves.map(r => r.date_stock.slice(0, 4)))].sort().reverse();
   if (S.archAnnee !== 'tout' && !annees.includes(S.archAnnee)) S.archAnnee = 'tout';
-  seg($('#archAnnee'), [['tout', 'Toutes'], ...annees.map(a => [a, a])], S.archAnnee, k => { S.archAnnee = k; listeArchives(true); });
+  seg($('#archAnnee'), [['tout', 'Toutes'], ...annees.map(a => [a, a])], S.archAnnee, k => { S.archAnnee = k; fondu([$('#archList')], () => listeArchives(false)); });
   const inp = $('#archDate'); inp.value = S.archDate || '';
   inp.oninput = () => { S.archDate = inp.value || null; bandeauDate(); };
   $('#archDateForm').onsubmit = e => e.preventDefault();
@@ -539,7 +577,7 @@ async function supprimer(id) {
    ONGLET HISTORIQUE
    ===================================================================== */
 function renderHistorique() {
-  seg($('#histFiltre'), [['tout', 'Tout'], ['releve', 'Relevés'], ['acces', 'Accès']], S.histFiltre, k => { S.histFiltre = k; listeHistorique(true); });
+  seg($('#histFiltre'), [['tout', 'Tout'], ['releve', 'Relevés'], ['acces', 'Accès']], S.histFiltre, k => { S.histFiltre = k; fondu([$('#histList')], () => listeHistorique(false)); });
   listeHistorique(false);
 }
 function decrireJournal(e) {
@@ -600,7 +638,7 @@ document.addEventListener('click', e => {
     case 'nouveau': nouveauReleve(); break;
     case 'vers-archives': S.apres = null; go('archives'); break;
     case 'annuler-edit': S.edit = null; S.date = aujourdhui(); chargerBrouillon(); renderReleve(); stagger($('#v-releve')); break;
-    case 'vider': S.form = {}; sauverBrouillon(); rerenderForm(); toast('Fiche vidée'); break;
+    case 'vider': S.form = {}; sauverBrouillon(); changerFiche(); toast('Fiche vidée'); break;
   }
 });
 
