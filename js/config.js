@@ -1,0 +1,190 @@
+/* =====================================================================
+   Relevés de stock Hympyr Energies · référentiel et calculs (aucune dépendance)
+   - Produits et couleurs : repris de la grille tarifaire (js/calcul.js), GNR XTL = même orange que le GNR
+     (choix de Quentin, 01/12/2026), HVO = bleu-vert proposé.
+   - FICHES : les lignes de chaque dépôt, telles que validées le 01/12/2026. La base garde sa propre copie
+     (table rs_fiches) : c'est elle qui fait foi à l'enregistrement. Ce fichier sert à l'aperçu, au PDF vierge
+     hors connexion et aux tests. Le script SQL 20 est généré à partir de ce fichier (tests/sql_fiches.mjs).
+   - Types de ligne :
+       cuve      une cuve, un produit, une capacité (m³, null = à compléter)
+       jumelles  plusieurs cuves reliées à une même jauge : une ligne par cuve, un seul litrage
+       camion    immatriculation écrite à la main + litres par produit (fioul, gasoil, GNR)
+       divers    cuve conso, conso interne, additif : libellé, capacité facultative, prix moyen facultatif
+   ===================================================================== */
+(function (racine) {
+  'use strict';
+
+  const PRODUITS = {
+    FOD:    { nom: 'Fioul domestique ordinaire', court: 'Fioul', famille: 'Fioul', couleur: '#C62828' },
+    FOD4S:  { nom: 'ESSO Fioul 4 saisons plus', court: 'Fioul 4 saisons', famille: 'Fioul', couleur: '#1E5FB4' },
+    GO:     { nom: 'Gazole', court: 'Gasoil', famille: 'Gazole', couleur: '#E3B505' },
+    GOEFF:  { nom: 'Gazole Efficient', court: 'Gazole Efficient', famille: 'Gazole', couleur: '#B88A00' },
+    HVO:    { nom: 'HVO', court: 'HVO', famille: 'Gazole', couleur: '#0E8C7F' },
+    GNR:    { nom: 'GNR', court: 'GNR', famille: 'GNR', couleur: '#E07A12' },
+    GNRXTL: { nom: 'GNR XTL', court: 'GNR XTL', famille: 'GNR', couleur: '#E07A12' }
+  };
+  const ORDRE_PRODUITS = ['FOD', 'FOD4S', 'GO', 'GOEFF', 'HVO', 'GNR', 'GNRXTL'];
+  /* Produits d'une ligne « camion », dans l'ordre des cases */
+  const PRODUITS_CAMION = ['FOD', 'GO', 'GNR'];
+  const DIVERS = { couleur: '#1F704F', fond: '#D5E7DC' };
+
+  const cuve = (id, section, produit, capacite, cuve) => ({ id, section, type: 'cuve', produit, capacite, ...(cuve ? { cuve } : {}) });
+  const divers = (id, section, libelle, o = {}) => ({ id, section, type: 'divers', libelle, ...o });
+  const camions = (prefixe, n) => Array.from({ length: n }, (_, i) => ({ id: `${prefixe}-CAM${i + 1}`, section: 'Camions', type: 'camion' }));
+  const C_DIV = 'Consommation interne et divers';
+
+  const FICHES = [
+    { code: 1, nom: 'Labastide-Saint-Sernin', court: 'Labastide', lignes: [
+      cuve('1-GO1', 'Gazole', 'GO', 70, 'Cuve 1'),
+      cuve('1-HVO2', 'Gazole', 'HVO', 35, 'Cuve 2'),
+      cuve('1-GO3', 'Gazole', 'GO', 35, 'Cuve 3'),
+      cuve('1-GO4', 'Gazole', 'GO', 70, 'Cuve 4'),
+      cuve('1-XTL', 'GNR', 'GNRXTL', 120),
+      cuve('1-GNR4', 'GNR', 'GNR', 120, 'Cuve 4'),
+      cuve('1-GNR5', 'GNR', 'GNR', 120, 'Cuve 5'),
+      cuve('1-F4S1', 'Fioul', 'FOD4S', 60, 'Cuve 1'),
+      cuve('1-FOD3', 'Fioul', 'FOD', 60, 'Cuve 3'),
+      ...camions('1', 3),
+      divers('1-CONSO', C_DIV, 'Cuve consommation', { capacite: 15 }),
+      divers('1-CI', C_DIV, 'Conso interne Labastide', { prix: true }),
+      divers('1-ADD', C_DIV, 'Additif')
+    ] },
+    { code: 2, nom: 'Saint-Sulpice', court: 'Saint-Sulpice', lignes: [
+      cuve('2-FOD', 'Fioul', 'FOD', 40),
+      cuve('2-F4S', 'Fioul', 'FOD4S', 40),
+      cuve('2-GO', 'Gazole', 'GO', 40),
+      cuve('2-GOA', 'Gazole', 'GO', 50, 'Cuve aérienne'),
+      { id: '2-GNR', section: 'GNR', type: 'jumelles', produit: 'GNR', capacites: [60, 60] },
+      ...camions('2', 3),
+      divers('2-CONSO', C_DIV, 'Cuve conso', { capacite: 20 }),
+      divers('2-CIH', C_DIV, 'Conso interne Hympyr', { prix: true }),
+      divers('2-CIA', C_DIV, 'Conso interne Assainissement', { prix: true }),
+      divers('2-ADD', C_DIV, 'Additif')
+    ] },
+    { code: 3, nom: 'Villemur-sur-Tarn', court: 'Villemur', lignes: [
+      cuve('3-FOD', 'Fioul', 'FOD', 60),
+      cuve('3-F4S', 'Fioul', 'FOD4S', 60),
+      cuve('3-GNR40', 'GNR', 'GNR', 40),
+      cuve('3-GNR20', 'GNR', 'GNR', 20),
+      divers('3-CONSO', C_DIV, 'Cuve conso', { capacite: 1 }),
+      divers('3-CI', C_DIV, 'Conso interne'),
+      divers('3-ADD', C_DIV, 'Additif')
+    ] },
+    { code: 4, nom: 'Montréjeau', court: 'Montréjeau', lignes: [
+      cuve('4-GOE', 'Gazole', 'GOEFF', 15),
+      cuve('4-GNR', 'GNR', 'GNR', 40),
+      cuve('4-FOD', 'Fioul', 'FOD', 25),
+      divers('4-ADD', 'Divers', 'Additif')
+    ] },
+    { code: 5, nom: 'Lannemezan', court: 'Lannemezan', lignes: [
+      cuve('5-FOD', 'Fioul', 'FOD', 80),
+      cuve('5-GNR', 'GNR', 'GNR', 40),
+      cuve('5-GOE', 'Gazole', 'GOEFF', 40),
+      divers('5-ADD', 'Divers', 'Additif')
+    ] },
+    { code: 7, nom: 'Saint-Paul-Cap-de-Joux', court: 'Saint-Paul', jauge: true, lignes: [
+      { ...cuve('7-GO', 'Gazole', 'GO', 40), note: 'Relevé manuel' },
+      cuve('7-FOD', 'Fioul', 'FOD', 60),
+      cuve('7-GNR', 'GNR', 'GNR', 60),
+      ...camions('7', 3),
+      divers('7-CI', C_DIV, 'Conso interne gazole'),
+      divers('7-ADD', C_DIV, 'Additif')
+    ] }
+  ];
+
+  /* ---------- formats ---------- */
+  const nf0 = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 0 });
+  const nf2 = new Intl.NumberFormat('fr-FR', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+  const sp = s => s.replace(/[  ]/g, ' ');   // espaces fines : absentes de certaines polices PDF
+  const litres = n => n === null || n === undefined || n === '' ? '' : sp(nf2.format(+n));
+  const litresArrondis = n => sp(nf0.format(Math.round(+n || 0)));
+  const m3 = n => sp(new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 }).format((+n || 0) / 1000));
+  const euros = n => n === null || n === undefined || n === '' ? '' : sp(new Intl.NumberFormat('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 4 }).format(+n));
+  const dateFr = iso => { if (!iso) return ''; const [a, m, j] = String(iso).slice(0, 10).split('-'); return `${j}/${m}/${a}`; };
+
+  /* Lecture d'un nombre saisi : « 12 018 », « 12018 », « 2166,90 », « 2 166.9 ». Vide -> null. Invalide -> NaN. */
+  function lireNombre(v) {
+    if (v === null || v === undefined) return null;
+    if (typeof v === 'number') return Number.isFinite(v) ? v : NaN;
+    const s = String(v).replace(/[\s  ]/g, '').replace(',', '.');
+    if (s === '') return null;
+    if (!/^-?\d+(\.\d+)?$/.test(s)) return NaN;
+    return +s;
+  }
+
+  const fiche = code => FICHES.find(f => f.code === +code) || null;
+  /* Capacité d'une ligne en litres (null si inconnue) */
+  function capaciteLitres(l) {
+    if (l.type === 'jumelles') return l.capacites.reduce((a, c) => a + c, 0) * 1000;
+    return l.capacite === null || l.capacite === undefined ? null : l.capacite * 1000;
+  }
+  /* Sections dans l'ordre d'apparition */
+  function sections(lignes) {
+    const out = [];
+    lignes.forEach(l => { let s = out.find(x => x.titre === l.section); if (!s) out.push(s = { titre: l.section, lignes: [] }); s.lignes.push(l); });
+    return out;
+  }
+  const aPrix = lignes => lignes.some(l => l.prix);
+
+  /* Contrôle d'une saisie, ligne par ligne. Même règle que rs_normaliser() en base.
+     Renvoie { valeurs, erreurs: [{id, champ, message}], vide } ; valeurs ne garde que les champs renseignés. */
+  function normaliser(lignes, saisie, { jauge = false } = {}) {
+    const valeurs = {}, erreurs = [];
+    const err = (id, champ, message) => erreurs.push({ id, champ, message });
+    const num = (l, champ, v, { max = null, libelle, dec = 2 }) => {
+      const n = lireNombre(v);
+      if (n === null) return null;
+      if (Number.isNaN(n)) { err(l.id, champ, `${libelle} : nombre attendu`); return null; }
+      if (n < 0) { err(l.id, champ, `${libelle} : valeur négative`); return null; }
+      if (Math.round(n * 10 ** dec) / 10 ** dec !== n) { err(l.id, champ, `${libelle} : ${dec} décimales au maximum`); return null; }
+      if (max !== null && n > max) { err(l.id, champ, `${libelle} : ${litres(n)} L dépasse la capacité (${litres(max)} L)`); return null; }
+      return n;
+    };
+    const texte = (v, max) => { const s = String(v ?? '').trim().replace(/\s+/g, ' '); return s ? s.slice(0, max) : null; };
+    lignes.forEach(l => {
+      const s = saisie[l.id] || {}, v = {};
+      const lib = libelleLigne(l);
+      if (l.type === 'camion') {
+        const immat = texte(s.immat, 20); if (immat) v.immat = immat.toUpperCase();
+        PRODUITS_CAMION.forEach(p => { const n = num(l, p, s[p], { libelle: `Camion ${immat || ''} ${PRODUITS[p].court}`.replace(/\s+/g, ' ') }); if (n !== null) v[p] = n; });
+      } else {
+        const n = num(l, 'litres', s.litres, { max: capaciteLitres(l), libelle: lib }); if (n !== null) v.litres = n;
+        if (l.prix) { const p = num(l, 'prix', s.prix, { libelle: `${lib} · prix moyen`, dec: 4 }); if (p !== null) v.prix = p; }
+        if (jauge && l.type !== 'divers') { const j = texte(s.jauge, 20); if (j) v.jauge = j; }
+      }
+      const o = texte(s.obs, 140); if (o) v.obs = o;
+      if (Object.keys(v).length) valeurs[l.id] = v;
+    });
+    return { valeurs, erreurs, vide: !Object.keys(valeurs).length };
+  }
+
+  function libelleLigne(l) {
+    if (l.type === 'camion') return 'Camion';
+    if (l.type === 'divers') return l.libelle;
+    const p = PRODUITS[l.produit];
+    return l.cuve ? `${p.nom} · ${l.cuve}` : p.nom;
+  }
+
+  /* Totaux en litres par produit (cuves + cuves reliées + camions). Les lignes « divers » sont à part. */
+  function totaux(lignes, valeurs) {
+    const t = {}, add = (p, n) => { if (typeof n === 'number') t[p] = (t[p] || 0) + n; };
+    lignes.forEach(l => {
+      const v = valeurs[l.id]; if (!v) return;
+      if (l.type === 'camion') PRODUITS_CAMION.forEach(p => add(p, v[p]));
+      else if (l.type !== 'divers') add(l.produit, v.litres);
+    });
+    return t;
+  }
+  /* Stock en cuve uniquement (hors camions), par produit, avec la capacité correspondante */
+  function remplissage(lignes, valeurs) {
+    return lignes.filter(l => l.type === 'cuve' || l.type === 'jumelles').map(l => {
+      const v = valeurs[l.id], cap = capaciteLitres(l);
+      const n = v && typeof v.litres === 'number' ? v.litres : null;
+      return { ligne: l, litres: n, capacite: cap, taux: n !== null && cap ? n / cap : null };
+    });
+  }
+
+  const API = { PRODUITS, ORDRE_PRODUITS, PRODUITS_CAMION, DIVERS, FICHES, fiche, capaciteLitres, sections, aPrix, normaliser, libelleLigne, totaux, remplissage, lireNombre, litres, litresArrondis, m3, euros, dateFr };
+  if (typeof module === 'object' && module.exports) module.exports = API;
+  else racine.RS_CONFIG = API;
+})(typeof window !== 'undefined' ? window : globalThis);
