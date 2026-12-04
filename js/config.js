@@ -2,9 +2,11 @@
    Relevés de stock Hympyr Energies · référentiel et calculs (aucune dépendance)
    - Produits et couleurs : repris de la grille tarifaire (js/calcul.js), GNR XTL = même orange que le GNR
      (choix de Quentin, 01/12/2026), HVO = bleu-vert proposé.
-   - FICHES : les lignes de chaque dépôt, telles que validées le 01/12/2026. La base garde sa propre copie
-     (table rs_fiches) : c'est elle qui fait foi à l'enregistrement. Ce fichier sert à l'aperçu, au PDF vierge
-     hors connexion et aux tests. Le script SQL 20 est généré à partir de ce fichier (tests/sql_fiches.mjs).
+   - FICHES : fiches de départ des dépôts (validées le 01/12/2026, n° de cuve ALX donnés le 04/12/2026).
+     Depuis le 04/12/2026, les dépôts se gèrent dans l'onglet Dépôts : c'est la base (rs_fiches) qui fait foi.
+     Ce fichier ne sert plus qu'à la première installation (script SQL 20, qui n'écrase plus une fiche existante)
+     et aux tests.
+   - alx : numéro de la cuve dans l'export ALX ; la ligne est préremplie par l'import (js/alx.js).
    - Types de ligne :
        cuve      une cuve, un produit, une capacité (m³, null = à compléter)
        jumelles  plusieurs cuves reliées à une même jauge : une ligne par cuve, un seul litrage
@@ -28,33 +30,33 @@
   const PRODUITS_CAMION = ['FOD', 'GO', 'GNR'];
   const DIVERS = { couleur: '#1F704F', fond: '#D5E7DC' };
 
-  const cuve = (id, section, produit, capacite, cuve) => ({ id, section, type: 'cuve', produit, capacite, ...(cuve ? { cuve } : {}) });
+  const cuve = (id, section, produit, capacite, cuve, alx) => ({ id, section, type: 'cuve', produit, capacite, ...(cuve ? { cuve } : {}), ...(alx ? { alx } : {}) });
   const divers = (id, section, libelle, o = {}) => ({ id, section, type: 'divers', libelle, ...o });
   const camions = (prefixe, n) => Array.from({ length: n }, (_, i) => ({ id: `${prefixe}-CAM${i + 1}`, section: 'Camions', type: 'camion' }));
   const C_DIV = 'Consommation interne et divers';
 
   const FICHES = [
     { code: 1, nom: 'Labastide-Saint-Sernin', court: 'Labastide', lignes: [
-      cuve('1-GO1', 'Gazole', 'GO', 70, 'Cuve 1'),
-      cuve('1-HVO2', 'Gazole', 'HVO', 35, 'Cuve 2'),
-      cuve('1-GO3', 'Gazole', 'GO', 35, 'Cuve 3'),
-      cuve('1-GO4', 'Gazole', 'GO', 70, 'Cuve 4'),
-      cuve('1-XTL', 'GNR', 'GNRXTL', 120),
-      cuve('1-GNR4', 'GNR', 'GNR', 120, 'Cuve 4'),
-      cuve('1-GNR5', 'GNR', 'GNR', 120, 'Cuve 5'),
-      cuve('1-F4S1', 'Fioul', 'FOD4S', 60, 'Cuve 1'),
-      cuve('1-FOD3', 'Fioul', 'FOD', 60, 'Cuve 3'),
+      cuve('1-GO1', 'Gazole', 'GO', 70, 'Cuve 1', '106'),
+      cuve('1-HVO2', 'Gazole', 'HVO', 35, 'Cuve 2', '107'),
+      cuve('1-GO3', 'Gazole', 'GO', 35, 'Cuve 3', '108'),
+      cuve('1-GO4', 'Gazole', 'GO', 70, 'Cuve 4', '109'),
+      cuve('1-XTL', 'GNR', 'GNRXTL', 120, null, '102'),
+      cuve('1-GNR4', 'GNR', 'GNR', 120, 'Cuve 4', '104'),
+      cuve('1-GNR5', 'GNR', 'GNR', 120, 'Cuve 5', '105'),
+      cuve('1-F4S1', 'Fioul', 'FOD4S', 60, 'Cuve 1', '101'),
+      cuve('1-FOD3', 'Fioul', 'FOD', 60, 'Cuve 3', '103'),
       ...camions('1', 3),
       divers('1-CONSO', C_DIV, 'Cuve consommation', { capacite: 15 }),
       divers('1-CI', C_DIV, 'Conso interne Labastide', { prix: true }),
       divers('1-ADD', C_DIV, 'Additif')
     ] },
     { code: 2, nom: 'Saint-Sulpice', court: 'Saint-Sulpice', lignes: [
-      cuve('2-FOD', 'Fioul', 'FOD', 40),
+      cuve('2-FOD', 'Fioul', 'FOD', 40, null, '8101'),
       cuve('2-F4S', 'Fioul', 'FOD4S', 40),
-      cuve('2-GO', 'Gazole', 'GO', 40),
+      cuve('2-GO', 'Gazole', 'GO', 40, null, '8103'),
       cuve('2-GOA', 'Gazole', 'GO', 50, 'Cuve aérienne'),
-      { id: '2-GNR', section: 'GNR', type: 'jumelles', produit: 'GNR', capacites: [60, 60] },
+      { id: '2-GNR', section: 'GNR', type: 'jumelles', produit: 'GNR', capacites: [60, 60], alx: '8102' },
       ...camions('2', 3),
       divers('2-CONSO', C_DIV, 'Cuve conso', { capacite: 20 }),
       divers('2-CIH', C_DIV, 'Conso interne Hympyr', { prix: true }),
@@ -71,21 +73,21 @@
       divers('3-ADD', C_DIV, 'Additif')
     ] },
     { code: 4, nom: 'Montréjeau', court: 'Montréjeau', lignes: [
-      cuve('4-GOE', 'Gazole', 'GOEFF', 15),
-      cuve('4-GNR', 'GNR', 'GNR', 40),
-      cuve('4-FOD', 'Fioul', 'FOD', 25),
+      cuve('4-GOE', 'Gazole', 'GOEFF', 15, null, '6512'),
+      cuve('4-GNR', 'GNR', 'GNR', 40, null, '6513'),
+      cuve('4-FOD', 'Fioul', 'FOD', 25, null, '6511'),
       divers('4-ADD', 'Divers', 'Additif')
     ] },
     { code: 5, nom: 'Lannemezan', court: 'Lannemezan', lignes: [
-      cuve('5-FOD', 'Fioul', 'FOD', 80),
-      cuve('5-GNR', 'GNR', 'GNR', 40),
-      cuve('5-GOE', 'Gazole', 'GOEFF', 40),
+      cuve('5-FOD', 'Fioul', 'FOD', 80, null, '6502'),
+      cuve('5-GNR', 'GNR', 'GNR', 40, null, '6501'),
+      cuve('5-GOE', 'Gazole', 'GOEFF', 40, null, '6503'),
       divers('5-ADD', 'Divers', 'Additif')
     ] },
     { code: 7, nom: 'Saint-Paul-Cap-de-Joux', court: 'Saint-Paul', jauge: true, lignes: [
-      { ...cuve('7-GO', 'Gazole', 'GO', 40), note: 'Relevé manuel' },
-      cuve('7-FOD', 'Fioul', 'FOD', 60),
-      cuve('7-GNR', 'GNR', 'GNR', 60),
+      { ...cuve('7-GO', 'Gazole', 'GO', 40, null, '20'), note: 'Relevé manuel' },
+      cuve('7-FOD', 'Fioul', 'FOD', 60, null, '21'),
+      cuve('7-GNR', 'GNR', 'GNR', 60, null, '22'),
       ...camions('7', 3),
       divers('7-CI', C_DIV, 'Conso interne gazole'),
       divers('7-ADD', C_DIV, 'Additif')

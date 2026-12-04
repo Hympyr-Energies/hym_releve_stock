@@ -38,7 +38,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=1">
+<link rel="stylesheet" href="styles.css?v=2">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
 <script>
@@ -61,6 +61,11 @@
     <span class="sh square" style="background:var(--accent);width:34vmax;height:34vmax;left:-8vmax;top:10vh;--dx:50px;--dy:-40px;--rot:45deg"></span>
     <span class="sh square" style="background:var(--action);width:26vmax;height:26vmax;right:4vw;bottom:-8vmax;--dx:-40px;--dy:-50px;--rot:-30deg"></span>
     <span class="sh circle" style="background:var(--soft);width:30vmax;height:30vmax;right:-10vmax;top:-12vmax;--dx:-30px;--dy:50px"></span>
+  </div>
+  <div class="scene" data-scene="depots">
+    <span class="sh pill" style="background:var(--accent);width:40vmax;height:14vmax;left:-8vmax;top:14vh;--dx:50px;--dy:20px;--rot:18deg"></span>
+    <span class="sh circle" style="background:var(--soft);width:34vmax;height:34vmax;right:-10vmax;top:-10vmax;--dx:-40px;--dy:40px"></span>
+    <span class="sh square" style="background:var(--action);width:24vmax;height:24vmax;left:40vw;bottom:-10vmax;--dx:-30px;--dy:-40px;--rot:20deg"></span>
   </div>
   <div class="scene" data-scene="historique">
     <span class="sh circle" style="background:var(--soft);width:44vmax;height:44vmax;right:-12vmax;top:-10vmax;--dx:-40px;--dy:50px"></span>
@@ -163,6 +168,9 @@
     </div>
   </section>
 
+  <!-- ===== DÉPÔTS ===== -->
+  <section class="view" id="v-depots" data-view="depots" hidden></section>
+
   <!-- ===== HISTORIQUE ===== -->
   <section class="view" id="v-historique" data-view="historique" hidden>
     <div class="head glass" data-st>
@@ -217,8 +225,53 @@
   </div>
 </div>
 
-<script src="js/config.js?v=1"></script>
+<div class="overlay" id="importOverlay" hidden>
+  <div class="modal wide glass" role="dialog" aria-modal="true" aria-labelledby="impTitre">
+    <div class="mhead"><div><span class="label">Import</span><h2 id="impTitre" style="margin-top:6px">Préremplir les fiches depuis l'export ALX</h2>
+      <p>Le « Stock mesuré » de chaque cuve rattachée à une ligne de fiche est recopié dans le relevé du dépôt. Rien n'est enregistré : vous complétez les lignes manuelles, vérifiez, puis enregistrez chaque dépôt.</p></div>
+      <button class="icon-btn" data-close aria-label="Fermer"><svg class="i" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+    <div id="impCorps" style="margin-top:20px"></div>
+    <div class="btn-row" style="justify-content:flex-end;margin-top:22px">
+      <button class="btn ghost mag" data-close>Annuler</button>
+      <button class="btn mag" id="impOk" disabled><svg class="i" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg><span>Préremplir les fiches</span></button></div>
+  </div>
+</div>
+
+<div class="overlay" id="depotOverlay" hidden>
+  <div class="modal wide glass" role="dialog" aria-modal="true" aria-labelledby="depTitre">
+    <div class="mhead"><div><span class="label" id="depLabel">Dépôt</span><h2 id="depTitre" style="margin-top:6px"></h2><p id="depSous"></p></div>
+      <button class="icon-btn" data-close aria-label="Fermer"><svg class="i" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+    <form id="depForm" novalidate>
+      <div class="dep-id">
+        <label class="field">N° du dépôt<input class="in" id="depCode" type="number" min="1" max="99" inputmode="numeric"></label>
+        <label class="field">Nom<input class="in" id="depNom" maxlength="80" placeholder="Saint-Sulpice"></label>
+        <label class="field">Nom court<input class="in" id="depCourt" maxlength="30" placeholder="Sélecteurs et graphiques"></label>
+        <div class="field">Fiche papier<button type="button" class="tog" id="depJauge" aria-pressed="false"><span class="bx"><svg class="i" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></span>Colonne « Relevé jauge »</button></div>
+      </div>
+      <div class="ed-h" aria-hidden="true"><span>Type</span><span>Section</span><span>Produit ou libellé</span><span>Repère</span><span>Capacité</span><span>N° cuve ALX</span><span></span></div>
+      <div class="ed-ls" id="depLignes"></div>
+      <button type="button" class="btn ghost sm mag" id="depAjLigne" style="margin-top:12px"><svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Ajouter une ligne</button>
+      <p class="dep-err" id="depErr" role="alert"></p>
+      <div class="btn-row" style="justify-content:flex-end;margin-top:18px">
+        <button type="button" class="btn ghost mag" data-close>Annuler</button>
+        <button type="submit" class="btn mag" id="depOk"><svg class="i" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>Enregistrer le dépôt</button></div>
+    </form>
+  </div>
+</div>
+
+<div class="overlay" id="depSupprOverlay" hidden>
+  <div class="modal glass" role="alertdialog" aria-modal="true" aria-labelledby="dsTitre" aria-describedby="dsTexte">
+    <div class="mhead"><div><span class="label" style="color:var(--err)">Dépôt</span><h2 id="dsTitre" style="margin-top:6px"></h2><p id="dsTexte"></p></div>
+      <button class="icon-btn" data-close aria-label="Fermer"><svg class="i" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+    <div class="btn-row" style="justify-content:flex-end;margin-top:22px">
+      <button class="btn ghost mag" data-close>Annuler</button>
+      <button class="btn danger mag" id="dsOk"><svg class="i" viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6"/><path d="M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4.5h6V7"/></svg><span>Supprimer le dépôt</span></button></div>
+  </div>
+</div>
+
+<script src="js/config.js?v=2"></script>
+<script src="js/alx.js?v=1"></script>
 <script src="js/pdf.js?v=1"></script>
-<script src="js/app.js?v=1"></script>
+<script src="js/app.js?v=2"></script>
 </body>
 </html>

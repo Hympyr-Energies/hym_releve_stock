@@ -5,9 +5,13 @@
      Masquer un bouton n'est pas une protection : la base refuse toute écriture non autorisée (RLS + fonctions).
    - Les contrôles qui font foi sont ceux de la base (rs_normaliser) ; js/config.js les reproduit pour l'aperçu.
    - Un brouillon de saisie est gardé dans ce navigateur (par dépôt et par date) jusqu'à l'enregistrement.
+   - Import de l'export ALX (js/alx.js) : il préremplit ces brouillons avec le « Stock mesuré » des cuves
+     rattachées ; rien n'est enregistré en base tant que chaque relevé n'est pas validé.
+   - Dépôts (onglet Dépôts) : ajout, modification, n° de cuve ALX, suppression ou désactivation, par un
+     administrateur, via rs_enregistrer_depot / rs_supprimer_depot / rs_reactiver_depot (script SQL 27).
    ===================================================================== */
 'use strict';
-const C = window.RS_CONFIG;
+const C = window.RS_CONFIG, A = window.RS_ALX;
 const SB_URL = 'https://cmvkijtlkzfwnzipgstc.supabase.co', SB_KEY = 'sb_publishable_Q8HVlAGCLlpF5P3Gqsa_9g_fKDDD0bZ'; // clé publique par conception
 const PORTAIL_URL = 'https://hympyr-energies.github.io/portail/', OUTIL = 'releve_stock';
 let sb = null;
@@ -36,7 +40,12 @@ const I = {
   edit: '<path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16z"/><path d="m13.5 6.5 4 4"/>',
   trash: '<path d="M4 7h16M10 11v6M14 11v6"/><path d="M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4.5h6V7"/>',
   truck: '<path d="M3 6.5h11v9H3zM14 9.5h4l3 3v3h-7z"/><circle cx="7" cy="17.5" r="1.8"/><circle cx="17" cy="17.5" r="1.8"/>',
-  drop: '<path d="M12 3.5s6 6.4 6 10.5a6 6 0 0 1-12 0c0-4.1 6-10.5 6-10.5z"/>'
+  drop: '<path d="M12 3.5s6 6.4 6 10.5a6 6 0 0 1-12 0c0-4.1 6-10.5 6-10.5z"/>',
+  upload: '<path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 20h16"/>',
+  depot: '<path d="M3.5 20V9.5L12 4l8.5 5.5V20"/><path d="M8 20v-6h8v6M8 17h8"/>',
+  up: '<path d="m6 15 6-6 6 6"/>',
+  dn: '<path d="m6 9 6 6 6-6"/>',
+  undo: '<path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/>'
 };
 const ic = (n, c = 'i') => `<svg class="${c}" viewBox="0 0 24 24" aria-hidden="true">${I[n] || ''}</svg>`;
 
@@ -45,15 +54,18 @@ const isoJour = d => { const p = n => String(n).padStart(2, '0'); return `${d.ge
 const aujourdhui = () => isoJour(new Date());
 const S = {
   user: null, email: '', nom: '', role: null, admin: false, saisie: false,
-  fiches: [], releves: [], journal: [], frequence: 'mensuel',
-  tab: 'releve', depot: store.get('rs-depot', 1), date: aujourdhui(), form: {}, par: '', commentaire: '', edit: null, apres: null, envoi: false,
+  fiches: [], depots: [], releves: [], journal: [], frequence: 'mensuel', sql27: true,
+  tab: 'releve', depot: store.get('rs-depot', 1), date: aujourdhui(), form: {}, alx: {}, par: '', commentaire: '', edit: null, apres: null, envoi: false,
   d: { periode: store.get('rs-d-periode', null), depot: store.get('rs-d-depot', 'tous'), vue: store.get('rs-d-vue', 'produit') },
   archDepot: 'tous', archAnnee: 'tout', archDate: null, histFiltre: 'tout'
 };
-const TABS = [['releve', 'Relevé', 'form'], ['donnees', 'Données', 'chart'], ['archives', 'Archives', 'archive'], ['historique', 'Historique', 'clock']];
-const TABS_MOBILE = ['donnees', 'releve', 'archives', 'historique'];
+const TABS = [['releve', 'Relevé', 'form'], ['donnees', 'Données', 'chart'], ['archives', 'Archives', 'archive'], ['depots', 'Dépôts', 'depot'], ['historique', 'Historique', 'clock']];
+const TABS_MOBILE = ['donnees', 'archives', 'releve', 'depots', 'historique'];
 const ROLE_L = { admin: 'Administrateur', saisie: 'Saisie des relevés', lecteur: 'Lecture seule' };
-const fiche = code => S.fiches.find(f => f.code === +code) || null;
+/* S.depots : tous les dépôts, y compris désactivés (archives, historique) ; S.fiches : dépôts actifs (saisie, données) */
+const fiche = code => S.depots.find(f => f.code === +code) || null;
+/* Dépôts à proposer dans les archives : actifs, ou désactivés mais avec des relevés */
+const depotsArchives = () => S.depots.filter(f => f.actif || S.releves.some(r => r.depot_code === f.code));
 const relevesDe = code => S.releves.filter(r => r.depot_code === +code);   // triés du plus récent au plus ancien
 const releveDu = (code, date) => S.releves.find(r => r.depot_code === +code && r.date_stock === date) || null;
 const avant = (code, date) => S.releves.find(r => r.depot_code === +code && r.date_stock < date) || null;
@@ -110,12 +122,12 @@ const age = iso => { const n = ecartJours(iso, aujourdhui()); return n <= 0 ? "a
 const ms = iso => new Date(iso + 'T12:00:00').getTime();
 const dateCourte = (t, an) => new Date(t).toLocaleDateString('fr-FR', an ? { month: 'short', year: '2-digit' } : { day: '2-digit', month: 'short' });
 const somme = o => Object.values(o || {}).reduce((a, b) => a + (+b || 0), 0);
-function msgErreur(e, defaut) { const m = (e && (e.message || e.error_description)) || ''; if (/JWT|session/i.test(m)) return 'Session expirée : rechargez la page pour vous reconnecter.'; return m && !/fetch|network/i.test(m) ? m : defaut; }
+function msgErreur(e, defaut) { const m = (e && (e.message || e.error_description)) || ''; if (/JWT|session/i.test(m)) return 'Session expirée : rechargez la page pour vous reconnecter.'; if (/Could not find the function|schema cache/i.test(m)) return 'Fonction absente : exécutez le script 27_releve_depots_alx.sql dans Supabase.'; return m && !/fetch|network/i.test(m) ? m : defaut; }
 const couleurLigne = l => l.type === 'divers' || l.type === 'camion' ? C.DIVERS.couleur : C.PRODUITS[l.produit].couleur;
 const sousLigne = l => {
-  if (l.type === 'jumelles') return `${l.capacites.length} cuves de ${l.capacites[0]} m³ reliées · jauge commune`;
+  if (l.type === 'jumelles') return `${l.capacites.length} cuves de ${l.capacites[0]} m³ reliées · jauge commune${l.alx ? ` · ALX ${l.alx}` : ''}`;
   const cap = l.capacite === null ? 'capacité à compléter' : l.capacite !== undefined ? `${l.capacite} m³` : '';
-  return [l.cuve, cap].filter(Boolean).join(' · ');
+  return [l.cuve, cap, l.alx ? `ALX ${l.alx}` : ''].filter(Boolean).join(' · ');
 };
 const nomLigne = l => l.type === 'divers' ? l.libelle : l.type === 'camion' ? 'Camion' : C.PRODUITS[l.produit].nom;
 
@@ -158,6 +170,7 @@ function renderTab(tab) {
   if (tab === 'releve') renderReleve();
   else if (tab === 'donnees') renderDonnees();
   else if (tab === 'archives') renderArchives();
+  else if (tab === 'depots') renderDepots();
   else if (tab === 'historique') renderHistorique();
 }
 
@@ -175,26 +188,26 @@ function versForm(valeurs) {
 }
 function chargerBrouillon() {
   const b = store.get(cleBrouillon(), null);
-  S.form = b && b.form ? b.form : {}; S.par = b && b.par != null ? b.par : S.nom; S.commentaire = b && b.commentaire || '';
+  S.form = b && b.form ? b.form : {}; S.alx = b && b.alx ? b.alx : {}; S.par = b && b.par != null ? b.par : S.nom; S.commentaire = b && b.commentaire || '';
 }
 function sauverBrouillon() {
   if (S.edit) return;
   const vide = !Object.values(S.form).some(v => Object.values(v || {}).some(x => String(x ?? '').trim()));
-  if (vide && !S.commentaire) store.del(cleBrouillon()); else store.set(cleBrouillon(), { form: S.form, par: S.par, commentaire: S.commentaire, le: Date.now() });
+  if (vide && !S.commentaire) store.del(cleBrouillon()); else store.set(cleBrouillon(), { form: S.form, alx: S.alx, par: S.par, commentaire: S.commentaire, le: Date.now() });
 }
 
 function renderReleve() {
   const v = $('#v-releve');
   if (S.apres) { renderApres(v); return; }
   const f = fiche(S.depot);
-  if (!f) { v.innerHTML = `<div class="empty glass panel"><span class="ic">${ic('alert')}</span><h3>Aucune fiche de dépôt</h3><p>Les fiches des dépôts ne sont pas encore installées : exécutez le script 20_releve_stock.sql dans Supabase.</p></div>`; return; }
+  if (!f || (!f.actif && !S.edit)) { v.innerHTML = `<div class="empty glass panel"><span class="ic">${ic('alert')}</span><h3>Aucun dépôt actif</h3><p>${S.depots.length ? 'Tous les dépôts sont désactivés : un administrateur peut en ajouter ou en réactiver dans l\'onglet Dépôts.' : 'Les fiches des dépôts ne sont pas encore installées : exécutez le script 20_releve_stock.sql dans Supabase.'}</p></div>`; return; }
   const lecture = !S.saisie && !S.edit, ed = S.edit;
   v.innerHTML = `
     <div class="head glass" data-st>
       <div class="txt"><span class="label">${ed ? `Modification · relevé n° ${ed.id}` : 'Nouveau relevé'}</span>
         <h1 style="margin-top:8px">${ed ? `Relevé du ${C.dateFr(ed.date_stock)}` : 'Relevé de stock'}</h1>
         <p>${ed ? `Dépôt de ${esc(f.nom)}. La fiche de ce jour-là est conservée : les lignes ne changent pas, seules les valeurs se corrigent. L'ancienne version reste dans l'historique.` : 'À cette date, il reste combien de litres de chaque produit dans chaque cuve ? Notez le litrage restant, ligne par ligne, comme sur la fiche papier.'}</p></div>
-      <div class="btn-row"><button class="btn ghost sm mag" data-act="vierge">${ic('down')}Fiche vierge (PDF)</button></div>
+      <div class="btn-row">${!ed && S.saisie ? `<button class="btn sm mag" data-act="import-alx">${ic('upload')}Importer l'export ALX</button>` : ''}<button class="btn ghost sm mag" data-act="vierge">${ic('down')}Fiche vierge (PDF)</button></div>
     </div>
     ${lecture ? `<div class="tile note-ro" data-st>${ic('key')}<div><b>Accès en lecture seule</b><span>Vous pouvez consulter les relevés et télécharger les fiches vierges. Pour enregistrer un relevé, demandez le rôle « Saisie des relevés » à un administrateur du portail.</span></div></div>` : ''}
     <div class="panel glass" data-st>
@@ -213,7 +226,7 @@ function renderReleve() {
       <div class="btn-row">${ed ? `<button class="btn ghost sm mag" data-act="annuler-edit">Annuler</button>` : `<button class="btn ghost sm mag" data-act="vider" ${lecture ? 'disabled' : ''}>Vider la fiche</button>`}
         <button class="btn sm mag" id="rSave" ${lecture ? 'disabled' : ''}>${ic('check')}${ed ? 'Enregistrer la modification' : 'Enregistrer le relevé'}</button></div>
     </div>`;
-  if (!ed) seg($('#rDepot'), S.fiches.map(x => [x.code, `${x.code} · ${x.court}`]), S.depot, k => { S.depot = +k; store.set('rs-depot', S.depot); chargerBrouillon(); changerFiche(); });
+  if (!ed) seg($('#rDepot'), S.fiches.map(x => [x.code, `${x.code} · ${x.court}`, aBrouillonAlx(x.code) ? 'var(--accent)' : '']), S.depot, k => { S.depot = +k; store.set('rs-depot', S.depot); chargerBrouillon(); changerFiche(); });
   $('#rDate').onchange = e => { if (!e.target.value) return; S.date = e.target.value; if (!S.edit) chargerBrouillon(); changerFiche(); };
   $('#rPar').oninput = e => { S.par = e.target.value; sauverBrouillon(); };
   $('#rCom').oninput = e => { S.commentaire = e.target.value; sauverBrouillon(); };
@@ -261,7 +274,7 @@ function ligneForm(l, { jauge, prix, lecture }) {
     <div class="fl-p ${divers ? 'div' : ''}" ${divers ? '' : `style="background:${coul};color:${estClair(coul) ? '#1D2226' : '#fff'}"`}>
       <div class="fl-t"><b>${esc(nomLigne(l))}</b><span>${esc(sousLigne(l))}</span></div></div>
     <label class="fl-f lit">${l.type === 'jumelles' ? `Total des ${l.capacites.length} cuves` : 'Stock restant'}<span class="u-wrap">${inp('litres', cap ? `max ${C.litres(cap)}` : 'litres', 'num big', 'Stock restant en litres')}<em>L</em></span>
-      ${cap ? `<span class="jb"><i data-jb="${l.id}"></i></span>` : ''}<span class="fl-info" data-info="${l.id}"></span></label>
+      ${cap ? `<span class="jb"><i data-jb="${l.id}"></i></span>` : ''}<span class="fl-info" data-info="${l.id}"></span>${S.alx[l.id] && !S.edit ? `<span class="chip alx" data-alx="${l.id}" title="Valeur reprise du « Stock mesuré » de l'export ALX">${ic('upload')}Export ALX · cuve ${esc(S.alx[l.id].cuve)}</span>` : ''}</label>
     ${jauge && !divers ? `<label class="fl-f">Relevé jauge${inp('jauge', l.note || 'Valeur lue', '', 'Relevé jauge')}</label>` : ''}
     ${prix ? (l.prix ? `<label class="fl-f">Prix moyen<span class="u-wrap">${inp('prix', '0,0000', 'num', 'Prix moyen en euros')}<em>€</em></span></label>` : '<span class="fl-f vide" aria-hidden="true"></span>') : ''}
     <label class="fl-f obs">Observation${inp('obs', 'Facultatif', '', 'Observation')}</label>
@@ -272,6 +285,7 @@ const estClair = h => { const [r, g, b] = h.replace('#', '').match(/../g).map(x 
 function surSaisie(e) {
   const t = e.target.closest('input[data-id]'); if (!t) return;
   const id = t.dataset.id; (S.form[id] = S.form[id] || {})[t.dataset.champ] = t.value;
+  if (t.dataset.champ === 'litres' && S.alx[id]) { delete S.alx[id]; const ch = $(`[data-alx="${id}"]`); if (ch) ch.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 200, fill: 'forwards' }).finished.then(() => ch.remove(), () => ch.remove()); }
   sauverBrouillon(); majLigne(id); majBarre();
 }
 function majTout() { lignesForm().forEach(l => majLigne(l.id)); majBarre(); }
@@ -324,6 +338,7 @@ async function enregistrer() {
   const r = Array.isArray(data) ? data[0] : data;
   const i = S.releves.findIndex(x => x.id === r.id); if (i >= 0) S.releves[i] = r; else S.releves.push(r); trier();
   if (!S.edit) store.del(cleBrouillon());
+  S.alx = {};
   S.apres = { releve: r, modifie: !!S.edit }; S.edit = null; S.form = {};
   chargerJournal();
   renderReleve(); scrollTo({ top: 0, behavior: 'instant' }); stagger($('#v-releve'));
@@ -552,7 +567,7 @@ function renderConso() {
 function renderArchives() {
   const n = S.releves.length;
   $('#archCount').textContent = n; $('#archRing').style.strokeDashoffset = 263.9 * (1 - Math.min(1, n / (S.fiches.length * freq().parAn || 1))); // objectif : un an de relevés au rythme en vigueur
-  seg($('#archDepot'), [['tous', 'Tous'], ...S.fiches.map(f => [f.code, f.court])], S.archDepot, k => { S.archDepot = k === 'tous' ? 'tous' : +k; fondu([$('#archList')], () => listeArchives(false)); });
+  seg($('#archDepot'), [['tous', 'Tous'], ...depotsArchives().map(f => [f.code, f.actif ? f.court : f.court + ' (désactivé)'])], S.archDepot, k => { S.archDepot = k === 'tous' ? 'tous' : +k; fondu([$('#archList')], () => listeArchives(false)); });
   const annees = [...new Set(S.releves.map(r => r.date_stock.slice(0, 4)))].sort().reverse();
   if (S.archAnnee !== 'tout' && !annees.includes(S.archAnnee)) S.archAnnee = 'tout';
   seg($('#archAnnee'), [['tout', 'Toutes'], ...annees.map(a => [a, a])], S.archAnnee, k => { S.archAnnee = k; fondu([$('#archList')], () => listeArchives(false)); });
@@ -566,7 +581,7 @@ function renderArchives() {
 function bandeauDate() {
   const j = S.archDate, box = $('#archTrouve'); $('#archDateEff').hidden = !j;
   if (!j) { box.innerHTML = ''; return; }
-  const l = S.fiches.map(f => ({ f, r: relevesDe(f.code).find(r => r.date_stock <= j) || null }));
+  const l = depotsArchives().map(f => ({ f, r: relevesDe(f.code).find(r => r.date_stock <= j) || null }));
   box.innerHTML = `<div class="list">${l.map(({ f, r }) => r ? ligneArchive(r, { note: r.date_stock === j ? `relevé le ${C.dateFr(j)}` : `dernier relevé avant le ${C.dateFr(j)}, ${ecartJours(r.date_stock, j)} jours plus tôt` })
     : `<div class="tile row arch vide"><div class="nom"><span class="num-d">${f.code}</span><div><b>${esc(f.nom)}</b><span class="s">Aucun relevé avant le ${C.dateFr(j)}</span></div></div></div>`).join('')}</div>`;
 }
@@ -628,7 +643,7 @@ async function supprimer(id) {
    ONGLET HISTORIQUE
    ===================================================================== */
 function renderHistorique() {
-  seg($('#histFiltre'), [['tout', 'Tout'], ['releve', 'Relevés'], ['acces', 'Accès et réglages']], S.histFiltre, k => { S.histFiltre = k; fondu([$('#histList')], () => listeHistorique(false)); });
+  seg($('#histFiltre'), [['tout', 'Tout'], ['releve', 'Relevés'], ['depot', 'Dépôts'], ['acces', 'Accès et réglages']], S.histFiltre, k => { S.histFiltre = k; fondu([$('#histList')], () => listeHistorique(false)); });
   listeHistorique(false);
 }
 function decrireJournal(e) {
@@ -650,6 +665,11 @@ function decrireJournal(e) {
       return { i: 'edit', c: '', t: `Relevé modifié · ${nom}, stock au ${C.dateFr(d.date_stock)}`, p: `Relevé n° ${d.releve_id}`, l: l.slice(0, 20) };
     }
     case 'releve_supprime': return { i: 'trash', c: 'err', t: `Relevé supprimé · ${nom}, stock au ${C.dateFr(d.date_stock)}`, p: `Relevé n° ${d.releve_id} · copie complète conservée`, l: d.copie && d.copie.totaux ? [tot(d.copie.totaux)] : [] };
+    case 'depot_cree': return { i: 'depot', c: '', t: `Dépôt ajouté · ${nom}`, p: `Dépôt n° ${d.depot} · ${d.lignes} ligne${d.lignes > 1 ? 's' : ''}`, l: [] };
+    case 'depot_modifie': return { i: 'depot', c: '', t: `Dépôt modifié · ${nom}`, p: `Dépôt n° ${d.depot}`, l: diffDepot(d.avant || {}, d.apres || {}).slice(0, 20) };
+    case 'depot_desactive': return { i: 'depot', c: 'err', t: `Dépôt désactivé · ${nom}`, p: `${d.releves} relevé${d.releves > 1 ? 's' : ''} conservé${d.releves > 1 ? 's' : ''} dans les archives`, l: [] };
+    case 'depot_reactive': return { i: 'depot', c: '', t: `Dépôt réactivé · ${nom}`, p: `Dépôt n° ${d.depot}`, l: [] };
+    case 'depot_supprime': return { i: 'trash', c: 'err', t: `Dépôt supprimé · ${nom}`, p: 'Aucun relevé enregistré · copie de la fiche conservée', l: [] };
     case 'frequence_modifiee': return { i: 'clock', c: '', t: `Rythme de relevé · ${(FREQUENCES[d.apres] || {}).libelle || d.apres}`, p: d.avant ? `Avant : ${((FREQUENCES[d.avant] || {}).libelle || d.avant).toLowerCase()}` : '', l: [] };
     case 'acces_ajoute': return { i: 'key', c: 'acces', t: `Accès ajouté · ${d.email || ''}`, p: `Rôle : ${ROLE_L[d.role] || d.role}${d.expire_le ? ` jusqu'au ${dateHeure(d.expire_le).j}` : ''}`, l: [] };
     case 'acces_modifie': return { i: 'key', c: 'acces', t: `Accès modifié · ${d.email || ''}`, p: `${ROLE_L[d.role_avant] || d.role_avant || ''} → ${ROLE_L[d.role] || d.role}${d.expire_le ? ` jusqu'au ${dateHeure(d.expire_le).j}` : ''}`, l: [] };
@@ -659,13 +679,342 @@ function decrireJournal(e) {
 }
 function listeHistorique(anim) {
   const box = $('#histList');
-  const fl = { tout: () => true, releve: e => e.action.startsWith('releve'), acces: e => e.action.startsWith('acces') || e.action === 'frequence_modifiee' }[S.histFiltre];
+  const fl = { tout: () => true, releve: e => e.action.startsWith('releve'), depot: e => e.action.startsWith('depot'), acces: e => e.action.startsWith('acces') || e.action === 'frequence_modifiee' }[S.histFiltre];
   const l = S.journal.filter(fl);
   if (!l.length) { box.innerHTML = `<div class="empty"><span class="ic">${ic('clock')}</span><h3>Rien pour le moment</h3><p>Chaque relevé et chaque changement d'accès sera consigné ici, avec sa date et son heure.</p></div>`; return; }
   box.innerHTML = l.map(e => { const x = decrireJournal(e), { j, h } = dateHeure(e.le);
     return `<div class="tile ev"><span class="ico ${x.c}">${ic(x.i)}</span><div><b>${esc(x.t)}</b><p>${esc(x.p)}</p>${x.l.length ? `<ul>${x.l.map(s => `<li>${esc(s)}</li>`).join('')}</ul>` : ''}
       <p style="margin-top:6px">par ${esc(e.par_email || 'la base de données (SQL Editor)')}</p></div><time datetime="${esc(e.le)}"><b>${j}</b><br>${h}</time></div>`; }).join('');
   if (anim) $$('.ev', box).slice(0, 12).forEach((r, i) => r.animate([{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }], { duration: RM ? 120 : 380, delay: RM ? 0 : i * 30, easing: EASE, fill: 'backwards' }));
+}
+
+/* =====================================================================
+   IMPORT DE L'EXPORT ALX : préremplit les fiches (brouillons) avec le « Stock mesuré » de chaque cuve rattachée
+   ===================================================================== */
+const XLSX_URL = 'https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js';
+let xlsxPromesse = null;
+function chargerXlsx() {
+  if (window.XLSX) return Promise.resolve(window.XLSX);
+  if (!xlsxPromesse) xlsxPromesse = new Promise((ok, ko) => { const s = document.createElement('script'); s.src = XLSX_URL; s.onload = () => window.XLSX ? ok(window.XLSX) : ko(new Error('xlsx')); s.onerror = () => { xlsxPromesse = null; ko(new Error('xlsx')); }; document.head.appendChild(s); });
+  return xlsxPromesse;
+}
+/* Texte d'un CSV : UTF-8 (avec ou sans BOM), sinon Windows-1252 (exports Excel français) */
+function decoderTexte(buf) {
+  const u = new TextDecoder('utf-8').decode(buf);
+  if (!u.includes('�')) return u;
+  try { return new TextDecoder('windows-1252').decode(buf); } catch (e) { return u; }
+}
+async function lireFichierAlx(fichier) {
+  const nom = fichier.name || 'fichier', buf = await fichier.arrayBuffer();
+  if (/\.(xlsx|xlsm|xls|ods)$/i.test(nom)) {
+    const X = await chargerXlsx();
+    const wb = X.read(buf, { type: 'array', cellDates: false });
+    const ws = wb.Sheets[wb.SheetNames[0]];
+    return A.lireExport(X.utils.sheet_to_json(ws, { header: 1, raw: true, defval: '' }));
+  }
+  return A.lireExport(A.lireCSV(decoderTexte(buf)));
+}
+const aBrouillonAlx = code => { const b = store.get(`rs-brouillon-${code}-${S.date}`, null); return !!(b && b.alx && Object.keys(b.alx).length); };
+const IMP = { fichier: null, lu: null, res: null, date: null };
+
+function ouvrirImport() {
+  if (!S.saisie) return;
+  IMP.fichier = null; IMP.lu = null; IMP.res = null; IMP.date = S.date;
+  renderImport(); ouvrir($('#importOverlay'));
+}
+function renderImport() {
+  const corps = $('#impCorps');
+  corps.innerHTML = `
+    <div class="fields imp-top">
+      <label class="field">Stock au<input class="in" type="date" id="impDate" value="${esc(IMP.date)}" max="${ajouterJours(aujourdhui(), 1)}"><span class="hint">Date des relevés à préremplir. L'export ALX ne date pas ses mesures.</span></label>
+      <label class="drop tile" id="impDrop" tabindex="0">
+        <input type="file" id="impFichier" accept=".csv,.txt,.xlsx,.xls,.xlsm,.ods" hidden>
+        <span class="ico">${ic('upload')}</span>
+        <span><b>${IMP.fichier ? esc(IMP.fichier.name) : 'Déposez l\'export ALX ici'}</b><span class="s">${IMP.fichier ? 'Cliquez pour choisir un autre fichier' : 'ou cliquez pour le choisir · CSV ou Excel'}</span></span>
+      </label>
+    </div>
+    <div id="impApercu"></div>`;
+  $('#impDate').onchange = e => { if (!e.target.value) return; IMP.date = e.target.value; if (IMP.lu) fondu([$('#impApercu')], apercuImport); };
+  const inp = $('#impFichier'), drop = $('#impDrop');
+  inp.onchange = () => { if (inp.files[0]) prendreFichier(inp.files[0]); };
+  drop.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); inp.click(); } };
+  ['dragenter', 'dragover'].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.add('over'); }));
+  ['dragleave', 'drop'].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.remove('over'); }));
+  drop.addEventListener('drop', e => { const f = e.dataTransfer && e.dataTransfer.files[0]; if (f) prendreFichier(f); });
+  if (IMP.lu) apercuImport();
+  majBoutonImport();
+}
+async function prendreFichier(f) {
+  if (f.size > 5e6) { toast('Fichier trop volumineux (5 Mo au plus)', 'alert'); return; }
+  IMP.fichier = f; IMP.lu = null;
+  const drop = $('#impDrop'); drop.querySelector('b').textContent = f.name; drop.querySelector('.s').textContent = 'Lecture du fichier…';
+  try { IMP.lu = await lireFichierAlx(f); }
+  catch (e) { IMP.lu = { cuves: [], erreurs: [/xlsx/.test(e.message) ? 'Lecteur Excel indisponible : vérifiez votre connexion internet, ou enregistrez le fichier en CSV.' : 'Fichier illisible : est-ce bien l\'export ALX (CSV ou Excel) ?'] }; }
+  drop.querySelector('.s').textContent = 'Cliquez pour choisir un autre fichier';
+  fondu([$('#impApercu')], apercuImport);
+}
+function apercuImport() {
+  const box = $('#impApercu'); if (!box) return;
+  const lu = IMP.lu;
+  if (!lu) { box.innerHTML = ''; majBoutonImport(); return; }
+  if (!lu.cuves.length) { IMP.res = null; box.innerHTML = `<div class="tile imp-err">${ic('alert')}<div><b>Rien à importer</b>${lu.erreurs.map(m => `<span>${esc(m)}</span>`).join('')}</div></div>`; majBoutonImport(); return; }
+  const res = IMP.res = A.rapprocher(S.fiches, lu.cuves, { capacite: C.capaciteLitres });
+  const nb = res.depots.reduce((n, d) => n + d.lignes.filter(x => x.litres !== null).length, 0);
+  const carte = d => {
+    const deja = releveDu(d.fiche.code, IMP.date), pre = d.lignes.filter(x => x.litres !== null);
+    const manu = d.manuelles.filter(l => l.type !== 'camion').concat(d.absentes);
+    const etat = !d.lignes.length ? '<span class="chip wait">Aucune cuve ALX rattachée</span>'
+      : deja ? `<span class="chip warn">Relevé du ${C.dateFr(IMP.date)} déjà enregistré : non prérempli</span>`
+      : `<span class="chip">${pre.length} ligne${pre.length > 1 ? 's' : ''} préremplie${pre.length > 1 ? 's' : ''}</span>`;
+    return `<div class="tile imp-dep ${deja || !d.lignes.length ? 'off' : ''}">
+      <div class="imp-h"><span class="num-d">${d.fiche.code}</span><b>${esc(d.fiche.nom)}</b>${etat}</div>
+      ${d.lignes.length ? `<table class="g imp-t"><thead><tr><th>Ligne de la fiche</th><th>Cuve ALX</th><th class="r">Stock mesuré</th></tr></thead><tbody>
+        ${d.lignes.map(x => `<tr class="${x.litres === null ? 'vide' : ''}"><td><i class="dot" style="background:${couleurLigne(x.ligne)}"></i>${esc(nomLigne(x.ligne))}${x.ligne.cuve ? ` · ${esc(x.ligne.cuve)}` : ''}
+          ${x.alertes.map(a => `<span class="imp-al">${ic('alert')}${esc(a)}</span>`).join('')}</td><td class="num">${esc(x.cuve.cuve)}</td><td class="r num">${x.litres === null ? '—' : L(x.litres)}</td></tr>`).join('')}</tbody></table>` : ''}
+      ${manu.length ? `<p class="imp-m"><b>À saisir à la main :</b> ${manu.map(l => esc(nomLigne(l) + (l.cuve ? ' · ' + l.cuve : '')) + (d.absentes.includes(l) ? ` <em>(cuve ${esc(l.alx)} absente du fichier)</em>` : '')).join(', ')}${d.fiche.lignes.some(l => l.type === 'camion') ? ', camions' : ''}.</p>` : ''}
+    </div>`;
+  };
+  box.innerHTML = `
+    <div class="imp-resume"><b>${lu.cuves.length} cuves lues</b> dans ${esc(IMP.fichier.name)} · <b>${nb}</b> valeur${nb > 1 ? 's' : ''} de « Stock mesuré » à reprendre.
+      <span class="s">Seule la colonne « Stock mesuré » est reprise. Une cuve à 0 n'est pas préremplie : elle reste à saisir à la main.</span></div>
+    ${lu.erreurs.length ? `<div class="tile imp-err">${ic('alert')}<div>${lu.erreurs.map(m => `<span>${esc(m)}</span>`).join('')}</div></div>` : ''}
+    <div class="imp-deps">${res.depots.map(carte).join('')}</div>
+    ${res.ignorees.length ? `<p class="imp-m"><b>Cuves du fichier rattachées à aucun dépôt (ignorées) :</b> ${res.ignorees.map(c => `${esc(c.cuve)}${c.site ? ` (site ${esc(c.site)})` : ''}`).join(', ')}.${S.admin ? ' Pour en reprendre une, renseignez son n° sur la bonne ligne dans l\'onglet Dépôts.' : ''}</p>` : ''}`;
+  majBoutonImport();
+}
+function depotsAPreremplir() { return IMP.res ? IMP.res.depots.filter(d => !releveDu(d.fiche.code, IMP.date) && d.lignes.some(x => x.litres !== null)) : []; }
+function majBoutonImport() { const b = $('#impOk'); if (!b) return; const n = depotsAPreremplir().length; b.disabled = !n; b.lastChild.textContent = n ? `Préremplir ${n} fiche${n > 1 ? 's' : ''}` : 'Préremplir les fiches'; }
+function appliquerImport() {
+  const deps = depotsAPreremplir(); if (!deps.length) return;
+  const date = IMP.date, nomFichier = IMP.fichier ? IMP.fichier.name : '';
+  deps.forEach(d => {
+    const k = `rs-brouillon-${d.fiche.code}-${date}`, b = store.get(k, null) || { form: {}, par: S.nom, commentaire: '' };
+    b.form = b.form || {}; b.alx = b.alx || {};
+    d.lignes.filter(x => x.litres !== null).forEach(x => {
+      b.form[x.ligne.id] = { ...(b.form[x.ligne.id] || {}), litres: C.litres(x.litres) };
+      b.alx[x.ligne.id] = { cuve: x.cuve.cuve, fichier: nomFichier, le: Date.now() };
+    });
+    b.le = Date.now(); store.set(k, b);
+  });
+  S.date = date; S.apres = null; S.edit = null;
+  if (!deps.some(d => d.fiche.code === S.depot)) { S.depot = deps[0].fiche.code; store.set('rs-depot', S.depot); }
+  chargerBrouillon();
+  fermer($('#importOverlay'));
+  const fin = () => { renderReleve(); stagger($('#v-releve')); };
+  if (S.tab === 'releve') fondu([$('#v-releve')], fin); else go('releve', { force: true });
+  toast(`${deps.length} fiche${deps.length > 1 ? 's' : ''} préremplie${deps.length > 1 ? 's' : ''} : complétez les lignes manuelles puis enregistrez chaque dépôt`);
+}
+$('#impOk').onclick = appliquerImport;
+
+/* =====================================================================
+   ONGLET DÉPÔTS : liste, ajout, modification (lignes, capacités, n° de cuve ALX), suppression ou désactivation
+   ===================================================================== */
+const TYPES_LIGNE = [['cuve', 'Cuve'], ['jumelles', 'Cuves reliées'], ['divers', 'Conso / divers'], ['camion', 'Camion']];
+function resumeDepot(f) {
+  const n = t => f.lignes.filter(l => l.type === t).length;
+  const cuves = n('cuve') + n('jumelles'), alx = f.lignes.filter(l => l.alx).length, cam = n('camion');
+  return [`${cuves} cuve${cuves > 1 ? 's' : ''}`, `${alx} reliée${alx > 1 ? 's' : ''} à ALX`, cam ? `${cam} camion${cam > 1 ? 's' : ''}` : '', n('divers') ? `${n('divers')} ligne${n('divers') > 1 ? 's' : ''} conso et divers` : ''].filter(Boolean).join(' · ');
+}
+function carteDepot(f) {
+  const nr = relevesDe(f.code).length;
+  const lignes = f.lignes.filter(l => l.type !== 'camion');
+  return `<div class="tile dep-card ${f.actif ? '' : 'off'}" data-code="${f.code}">
+    <div class="dep-ch"><span class="num-d">${f.code}</span><div><b>${esc(f.nom)}</b><span class="s">${esc(resumeDepot(f))} · ${nr} relevé${nr > 1 ? 's' : ''}</span></div>
+      ${S.admin ? `<div class="act">${f.actif ? `<button class="icon-btn sm mag" data-act="dep-modifier" data-code="${f.code}" aria-label="Modifier le dépôt" title="Modifier">${ic('edit')}</button>
+        <button class="icon-btn sm mag danger" data-act="dep-supprimer" data-code="${f.code}" aria-label="${nr ? 'Désactiver' : 'Supprimer'} le dépôt" title="${nr ? 'Désactiver' : 'Supprimer'}">${ic('trash')}</button>`
+        : `<button class="btn ghost sm mag" data-act="dep-reactiver" data-code="${f.code}">${ic('undo')}Réactiver</button>`}</div>` : ''}</div>
+    <div class="dep-l">${lignes.map(l => `<span class="dep-li"><i class="dot" style="background:${couleurLigne(l)}"></i><span>${esc(nomLigne(l))}${l.cuve ? ` · ${esc(l.cuve)}` : ''}</span>${l.alx ? `<em class="alx-n">ALX ${esc(l.alx)}</em>` : '<em class="alx-n man">manuel</em>'}</span>`).join('')}</div>
+  </div>`;
+}
+function renderDepots() {
+  const v = $('#v-depots'), actifs = S.depots.filter(f => f.actif), inactifs = S.depots.filter(f => !f.actif);
+  v.innerHTML = `
+    <div class="head glass" data-st>
+      <div class="txt"><span class="label">Dépôts</span><h1 style="margin-top:8px">Les dépôts et leurs cuves</h1>
+        <p>Chaque ligne de fiche peut porter le n° de sa cuve dans l'export ALX : l'import reprend alors son « Stock mesuré ». Les lignes sans n° restent en saisie manuelle.${S.admin ? '' : ' Seul un administrateur de l\'outil peut modifier les dépôts.'}</p></div>
+      ${S.admin ? `<div class="btn-row"><button class="btn sm mag" data-act="dep-ajouter" ${S.sql27 ? '' : 'disabled'}>${ic('plus')}Ajouter un dépôt</button></div>` : ''}
+    </div>
+    ${S.admin && !S.sql27 ? `<div class="tile note-ro" data-st>${ic('alert')}<div><b>Script SQL 27 à exécuter</b><span>La gestion des dépôts et les n° de cuve ALX s'activent après l'exécution de 27_releve_depots_alx.sql dans Supabase.</span></div></div>` : ''}
+    <div class="panel glass" data-st><div class="panel-h"><div><h2>Dépôts actifs</h2><p>${actifs.length} dépôt${actifs.length > 1 ? 's' : ''} proposé${actifs.length > 1 ? 's' : ''} à la saisie.</p></div></div>
+      <div class="dep-cards">${actifs.map(carteDepot).join('') || `<div class="empty"><span class="ic">${ic('depot')}</span><h3>Aucun dépôt actif</h3></div>`}</div></div>
+    ${inactifs.length ? `<div class="panel glass" data-st><div class="panel-h"><div><h2>Dépôts désactivés</h2><p>Retirés de la saisie ; leurs relevés restent dans les données et les archives.</p></div></div>
+      <div class="dep-cards">${inactifs.map(carteDepot).join('')}</div></div>` : ''}`;
+}
+/* ---------- éditeur ---------- */
+const ED = { nouveau: false, code: null, lignes: [], seq: 0 };
+const capTexte = l => l.type === 'jumelles' ? (l.capacites || []).join(' + ') : l.capacite === null || l.capacite === undefined ? '' : String(l.capacite).replace('.', ',');
+function ouvrirEditeurDepot(f) {
+  if (!S.admin) return;
+  if (!S.sql27) { toast('Exécutez d\'abord le script 27_releve_depots_alx.sql dans Supabase', 'alert'); return; }
+  ED.nouveau = !f; ED.seq = 0;
+  ED.code = f ? f.code : (Array.from({ length: 99 }, (_, i) => i + 1).find(n => !fiche(n)) || '');
+  ED.lignes = f ? clone(f.lignes).map(l => ({ ...l, _cap: capTexte(l) })) : [{ _k: ++ED.seq, type: 'cuve', section: 'Fioul', produit: 'FOD', _cap: '', alx: '' }];
+  $('#depLabel').textContent = f ? `Dépôt n° ${f.code}` : 'Nouveau dépôt';
+  $('#depTitre').textContent = f ? `Modifier ${f.nom}` : 'Ajouter un dépôt';
+  $('#depSous').textContent = f ? 'Les relevés déjà enregistrés gardent la fiche de leur jour : une ligne retirée ou modifiée ici ne change pas les archives.' : 'Le n° du dépôt relie ses relevés dans le temps : il ne pourra plus être changé.';
+  $('#depCode').value = ED.code; $('#depCode').disabled = !ED.nouveau;
+  $('#depNom').value = f ? f.nom : ''; $('#depCourt').value = f ? f.court : '';
+  majTog($('#depJauge'), f ? !!f.jauge : false);
+  $('#depErr').textContent = '';
+  renderLignesEd();
+  ouvrir($('#depotOverlay'));
+}
+function majTog(t, on) { t.classList.toggle('on', on); t.setAttribute('aria-pressed', on); }
+$$('#depotOverlay .tog').forEach(t => t.addEventListener('click', () => majTog(t, !t.classList.contains('on'))));
+function ligneEdHTML(l, i, n) {
+  const k = l.id || 'n' + l._k, t = l.type;
+  const opt = (arr, v) => arr.map(([a, b]) => `<option value="${a}" ${a === v ? 'selected' : ''}>${esc(b)}</option>`).join('');
+  const prod = t === 'cuve' || t === 'jumelles' ? `<select class="in" data-f="produit" aria-label="Produit">${opt(C.ORDRE_PRODUITS.map(p => [p, C.PRODUITS[p].nom]), l.produit)}</select>`
+    : t === 'divers' ? `<input class="in" data-f="libelle" value="${esc(l.libelle || '')}" placeholder="Additif, Conso interne…" maxlength="60" aria-label="Libellé">` : '<span class="ed-vide">Immatriculation et litres saisis au relevé</span>';
+  const rep = t === 'cuve' ? `<input class="in" data-f="cuve" value="${esc(l.cuve || '')}" placeholder="facultatif" maxlength="40" aria-label="Repère de la cuve">`
+    : t === 'divers' ? `<button type="button" class="tog ${l.prix ? 'on' : ''}" data-f="prix" aria-pressed="${!!l.prix}"><span class="bx">${ic('check')}</span>Prix moyen</button>` : '<span></span>';
+  const cap = t === 'camion' ? '<span></span>' : `<span class="u-wrap"><input class="in num" data-f="cap" value="${esc(l._cap || '')}" inputmode="decimal" placeholder="${t === 'jumelles' ? '60 + 60' : t === 'divers' ? 'facultatif' : 'à compléter'}" aria-label="Capacité en m³"><em>m³</em></span>`;
+  const alx = t === 'camion' ? '<span></span>' : `<input class="in num" data-f="alx" value="${esc(l.alx || '')}" placeholder="manuel" maxlength="12" aria-label="N° de cuve ALX">`;
+  return `<div class="ed-l" data-k="${esc(k)}" style="--c:${t === 'cuve' || t === 'jumelles' ? C.PRODUITS[l.produit].couleur : C.DIVERS.couleur}">
+    <select class="in" data-f="type" aria-label="Type de ligne">${opt(TYPES_LIGNE, t)}</select>
+    <input class="in" data-f="section" value="${esc(l.section || '')}" placeholder="Fioul, Gazole, GNR…" maxlength="60" aria-label="Section">
+    ${prod}${rep}${cap}${alx}
+    <div class="ed-act"><button type="button" class="icon-btn sm" data-ed="haut" ${i === 0 ? 'disabled' : ''} aria-label="Monter">${ic('up')}</button><button type="button" class="icon-btn sm" data-ed="bas" ${i === n - 1 ? 'disabled' : ''} aria-label="Descendre">${ic('dn')}</button><button type="button" class="icon-btn sm danger" data-ed="suppr" aria-label="Retirer la ligne">${ic('x')}</button></div>
+  </div>`;
+}
+function renderLignesEd(anim) {
+  const box = $('#depLignes');
+  box.innerHTML = ED.lignes.map((l, i) => ligneEdHTML(l, i, ED.lignes.length)).join('');
+  if (anim) { const el = box.querySelector(`[data-k="${anim}"]`); if (el) el.animate([{ opacity: 0, transform: 'translateY(-6px)' }, { opacity: 1, transform: 'none' }], { duration: RM ? 120 : 380, easing: EASE }); }
+}
+const cleLigneEd = el => el.closest('.ed-l').dataset.k;
+const ligneEd = k => ED.lignes.find(l => (l.id || 'n' + l._k) === k);
+$('#depLignes').addEventListener('input', e => {
+  const f = e.target.dataset.f; if (!f || f === 'type' || f === 'produit') return;
+  const l = ligneEd(cleLigneEd(e.target)); if (!l) return;
+  if (f === 'cap') l._cap = e.target.value; else l[f] = e.target.value;
+});
+$('#depLignes').addEventListener('change', e => {
+  const f = e.target.dataset.f; if (f !== 'type' && f !== 'produit') return;
+  const k = cleLigneEd(e.target), l = ligneEd(k); if (!l) return;
+  l[f] = e.target.value;
+  if (f === 'type') {
+    if ((l.type === 'cuve' || l.type === 'jumelles') && !l.produit) l.produit = 'FOD';
+    if (l.type === 'camion') { l.section = 'Camions'; l.alx = ''; }
+    if (l.type === 'divers' && !l.section) l.section = 'Consommation interne et divers';
+  }
+  renderLignesEd();
+});
+$('#depLignes').addEventListener('click', e => {
+  const tg = e.target.closest('.tog[data-f="prix"]');
+  if (tg) { const l = ligneEd(cleLigneEd(tg)); l.prix = !l.prix; majTog(tg, l.prix); return; }
+  const b = e.target.closest('[data-ed]'); if (!b) return;
+  const k = cleLigneEd(b), i = ED.lignes.findIndex(l => (l.id || 'n' + l._k) === k);
+  if (b.dataset.ed === 'suppr') {
+    if (ED.lignes.length === 1) { toast('Une fiche garde au moins une ligne', 'alert'); return; }
+    const el = b.closest('.ed-l');
+    el.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateX(12px)' }], { duration: RM ? 100 : 200, easing: 'cubic-bezier(.4,0,1,1)', fill: 'forwards' }).finished.then(() => { ED.lignes.splice(i, 1); renderLignesEd(); }, () => {});
+    return;
+  }
+  const j = b.dataset.ed === 'haut' ? i - 1 : i + 1; if (j < 0 || j >= ED.lignes.length) return;
+  [ED.lignes[i], ED.lignes[j]] = [ED.lignes[j], ED.lignes[i]]; renderLignesEd(k);
+});
+$('#depAjLigne').onclick = () => {
+  const der = ED.lignes[ED.lignes.length - 1] || {};
+  const l = { _k: ++ED.seq, type: der.type === 'camion' ? 'cuve' : der.type || 'cuve', section: der.type === 'camion' ? '' : der.section || '', produit: der.produit || 'FOD', _cap: '', alx: '' };
+  ED.lignes.push(l); renderLignesEd('n' + l._k);
+  const el = $(`#depLignes [data-k="n${l._k}"] [data-f="section"]`); if (el) el.focus();
+};
+/* Lignes de l'éditeur -> lignes de fiche (format de js/config.js), avec contrôle */
+function lignesDepuisEditeur(code) {
+  const erreurs = [], used = new Set(ED.lignes.filter(l => l.id).map(l => l.id));
+  const lignes = ED.lignes.map((l, i) => {
+    const n = i + 1, o = { id: l.id, section: String(l.section || '').trim(), type: l.type };
+    if (!o.id) { let id; do { id = `${code}-L${Math.random().toString(36).slice(2, 7).toUpperCase()}`; } while (used.has(id)); used.add(id); o.id = id; }
+    if (!o.section) erreurs.push(`Ligne ${n} : indiquez la section`);
+    if (o.type === 'cuve' || o.type === 'jumelles') o.produit = l.produit;
+    const capTxt = String(l._cap || '').trim();
+    if (o.type === 'jumelles') {
+      const caps = capTxt.split(/[+;/]/).map(x => C.lireNombre(x)).filter(x => x !== null);
+      if (caps.length < 2 || caps.some(x => Number.isNaN(x) || x <= 0)) erreurs.push(`Ligne ${n} : capacités des cuves reliées sous la forme 60 + 60`);
+      o.capacites = caps;
+    } else if (o.type === 'cuve' || o.type === 'divers') {
+      const c = C.lireNombre(capTxt);
+      if (Number.isNaN(c) || (c !== null && c <= 0)) erreurs.push(`Ligne ${n} : capacité invalide`);
+      if (o.type === 'cuve') o.capacite = c === null || Number.isNaN(c) ? null : c; else if (c) o.capacite = c;
+    }
+    if (o.type === 'cuve') { const r = String(l.cuve || '').trim(); if (r) o.cuve = r; if (l.note) o.note = l.note; }
+    if (o.type === 'divers') { o.libelle = String(l.libelle || '').trim(); if (!o.libelle) erreurs.push(`Ligne ${n} : indiquez le libellé`); if (l.prix) o.prix = true; }
+    const a = o.type === 'camion' ? '' : A.numCuve(l.alx); if (a) o.alx = a;
+    return o;
+  });
+  A.conflitsAlx(S.depots, code, lignes).forEach(c => erreurs.push(c.depot ? `Cuve ALX ${c.cuve} déjà rattachée à ${c.depot.nom}` : `Cuve ALX ${c.cuve} sur deux lignes`));
+  return { lignes, erreurs };
+}
+$('#depForm').onsubmit = async e => {
+  e.preventDefault();
+  const code = +$('#depCode').value, nom = $('#depNom').value.trim(), court = $('#depCourt').value.trim(), err = $('#depErr');
+  const errs = [];
+  if (!Number.isInteger(code) || code < 1 || code > 99) errs.push('N° de dépôt entre 1 et 99');
+  else if (ED.nouveau && fiche(code)) errs.push(`Le n° ${code} est déjà pris (${fiche(code).nom})`);
+  if (!nom) errs.push('Indiquez le nom du dépôt');
+  const { lignes, erreurs } = lignesDepuisEditeur(code); errs.push(...erreurs);
+  $('#depNom').classList.toggle('bad', !nom);
+  if (errs.length) { err.textContent = errs.slice(0, 4).join(' · '); toast(errs[0], 'alert'); return; }
+  const btn = $('#depOk'); btn.disabled = true; err.textContent = '';
+  const { data, error } = await sb.rpc('rs_enregistrer_depot', { p_code: code, p_nom: nom, p_court: court || null, p_jauge: $('#depJauge').classList.contains('on'), p_lignes: lignes, p_nouveau: ED.nouveau });
+  btn.disabled = false;
+  if (error) { err.textContent = msgErreur(error, 'Enregistrement impossible : vérifiez votre connexion puis réessayez.'); toast(err.textContent, 'alert'); return; }
+  const r = Array.isArray(data) ? data[0] : data;
+  await rechargerDepots();
+  await fermer($('#depotOverlay'));
+  toast(ED.nouveau ? `Dépôt ${r.nom} ajouté` : `Dépôt ${r.nom} enregistré`);
+  chargerJournal(); fondu([$('#v-depots')], () => { renderDepots(); stagger($('#v-depots')); });
+};
+async function rechargerDepots() {
+  const f = await sb.from('rs_fiches').select('*').order('ordre');
+  if (f.error) return;
+  S.depots = (f.data || []).map(x => ({ code: x.code, nom: x.nom, court: x.court, jauge: x.jauge, lignes: x.lignes, actif: x.actif !== false, ordre: x.ordre, maj_le: x.maj_le, maj_par_email: x.maj_par_email || null }));
+  S.fiches = S.depots.filter(x => x.actif);
+  if (!fiche(S.depot) || !fiche(S.depot).actif) S.depot = S.fiches.length ? S.fiches[0].code : S.depot;
+}
+function demanderSuppressionDepot(f) {
+  if (!f || !S.admin) return;
+  const n = relevesDe(f.code).length;
+  $('#dsTitre').textContent = n ? `Désactiver ${f.nom} ?` : `Supprimer ${f.nom} ?`;
+  $('#dsTexte').textContent = n ? `Ce dépôt a ${n} relevé${n > 1 ? 's' : ''} enregistré${n > 1 ? 's' : ''} : il n'est pas effacé mais désactivé. Il disparaît de la saisie et ses n° de cuve ALX sont libérés ; ses relevés restent dans les données, les archives et l'historique. Vous pourrez le réactiver.`
+    : 'Ce dépôt n\'a aucun relevé : il est supprimé définitivement. Une copie de sa fiche reste dans l\'historique.';
+  const b = $('#dsOk'); b.dataset.code = f.code; b.lastChild.textContent = n ? 'Désactiver le dépôt' : 'Supprimer le dépôt';
+  fermerToutes(); ouvrir($('#depSupprOverlay'));
+}
+$('#dsOk').onclick = async () => {
+  const b = $('#dsOk'), code = +b.dataset.code, f = fiche(code); b.disabled = true;
+  const { data, error } = await sb.rpc('rs_supprimer_depot', { p_code: code });
+  b.disabled = false;
+  if (error) { toast(msgErreur(error, 'Action impossible : vérifiez votre connexion puis réessayez.'), 'alert'); return; }
+  await rechargerDepots(); await fermer($('#depSupprOverlay'));
+  toast(data === 'supprime' ? `Dépôt ${f.nom} supprimé` : `Dépôt ${f.nom} désactivé · relevés conservés`);
+  chargerJournal(); fondu([$('#v-depots')], () => { renderDepots(); stagger($('#v-depots')); });
+};
+async function reactiverDepot(f, b) {
+  if (!f || !S.admin) return;
+  b.disabled = true;
+  const { error } = await sb.rpc('rs_reactiver_depot', { p_code: f.code });
+  b.disabled = false;
+  if (error) { toast(msgErreur(error, 'Réactivation impossible : vérifiez votre connexion puis réessayez.'), 'alert'); return; }
+  await rechargerDepots(); toast(`Dépôt ${f.nom} réactivé`);
+  chargerJournal(); fondu([$('#v-depots')], () => { renderDepots(); stagger($('#v-depots')); });
+}
+/* Historique : ce qui a changé sur une fiche de dépôt */
+function diffDepot(a, b) {
+  const out = [], lib = l => `${nomLigne(l)}${l.cuve ? ' · ' + l.cuve : ''}`;
+  if (a.nom !== b.nom) out.push(`Nom : ${a.nom} → ${b.nom}`);
+  if (a.court !== b.court) out.push(`Nom court : ${a.court} → ${b.court}`);
+  if (a.jauge !== b.jauge) out.push(`Colonne jauge : ${a.jauge ? 'oui' : 'non'} → ${b.jauge ? 'oui' : 'non'}`);
+  const la = a.lignes || [], lb = b.lignes || [];
+  lb.filter(l => !la.some(x => x.id === l.id)).forEach(l => out.push(`Ligne ajoutée : ${lib(l)}${l.alx ? ` (ALX ${l.alx})` : ''}`));
+  la.filter(l => !lb.some(x => x.id === l.id)).forEach(l => out.push(`Ligne retirée : ${lib(l)}`));
+  lb.forEach(l => { const o = la.find(x => x.id === l.id); if (!o) return;
+    if ((o.alx || '') !== (l.alx || '')) out.push(`${lib(l)} : cuve ALX ${o.alx || 'aucune'} → ${l.alx || 'aucune (manuel)'}`);
+    const { alx: _1, ...ro } = o, { alx: _2, ...rl } = l;
+    if (JSON.stringify(ro) !== JSON.stringify(rl)) out.push(`${lib(l)} : ligne modifiée`); });
+  if (JSON.stringify(la.map(l => l.id)) !== JSON.stringify(lb.map(l => l.id)) && la.length === lb.length && la.every(l => lb.some(x => x.id === l.id))) out.push('Ordre des lignes modifié');
+  return out;
 }
 
 /* =====================================================================
@@ -690,7 +1039,12 @@ document.addEventListener('click', e => {
     case 'nouveau': nouveauReleve(); break;
     case 'vers-archives': S.apres = null; go('archives'); break;
     case 'annuler-edit': S.edit = null; S.date = aujourdhui(); chargerBrouillon(); renderReleve(); stagger($('#v-releve')); break;
-    case 'vider': S.form = {}; sauverBrouillon(); changerFiche(); toast('Fiche vidée'); break;
+    case 'vider': S.form = {}; S.alx = {}; sauverBrouillon(); changerFiche(); toast('Fiche vidée'); break;
+    case 'import-alx': ouvrirImport(); break;
+    case 'dep-ajouter': ouvrirEditeurDepot(null); break;
+    case 'dep-modifier': ouvrirEditeurDepot(fiche(b.dataset.code)); break;
+    case 'dep-supprimer': demanderSuppressionDepot(fiche(b.dataset.code)); break;
+    case 'dep-reactiver': reactiverDepot(fiche(b.dataset.code), b); break;
   }
 });
 
@@ -730,7 +1084,10 @@ async function chargerTout() {
     sb.from('rs_parametres').select('valeur').eq('cle', 'frequence').maybeSingle()
   ]);
   if (f.error || r.error) throw f.error || r.error;
-  S.fiches = (f.data || []).map(x => ({ code: x.code, nom: x.nom, court: x.court, jauge: x.jauge, lignes: x.lignes }));
+  // « actif » absent (script 27 pas encore exécuté) : tous les dépôts sont actifs.
+  S.sql27 = (f.data || []).some(x => 'actif' in x) || !(f.data || []).length;
+  S.depots = (f.data || []).map(x => ({ code: x.code, nom: x.nom, court: x.court, jauge: x.jauge, lignes: x.lignes, actif: x.actif !== false, ordre: x.ordre, maj_le: x.maj_le, maj_par_email: x.maj_par_email || null }));
+  S.fiches = S.depots.filter(x => x.actif);
   S.releves = r.data || []; S.journal = j.data || []; trier();
   // Table absente (SQL 22 pas encore exécuté) ou valeur inconnue : rythme mensuel.
   S.frequence = !q.error && q.data && FREQUENCES[q.data.valeur] ? q.data.valeur : 'mensuel';

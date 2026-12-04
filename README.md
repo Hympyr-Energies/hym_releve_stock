@@ -10,7 +10,17 @@ Adresse : https://hympyr-energies.github.io/hym_releve_stock/ · accès par le p
 | Relevé | Choix du dépôt et de la date, puis une ligne par cuve, comme sur la fiche papier : stock restant en litres, contrôle en direct de la capacité, taux de remplissage, écart avec le relevé précédent, jauge (Saint-Paul), prix moyen des consommations internes, camions (immatriculation et litres fioul, gasoil, GNR), observation. Brouillon conservé sur l'appareil tant que le relevé n'est pas enregistré. Après enregistrement : fiche PDF remplie. Fiche vierge PDF imprimable à tout moment. |
 | Données | État de chaque dépôt (dernier relevé, ancienneté, taux de remplissage, stock par produit). Courbe d'évolution sur 1 mois, 3 mois, 6 mois, 1 an ou tout l'historique, tous dépôts ou un dépôt, par produit, par dépôt ou par cuve. Remplissage de chaque cuve (rouge sous 15 %). Écarts d'un relevé à l'autre. Consommations internes, additif et prix moyen. |
 | Archives | Stock de chaque dépôt à une date donnée (dernier relevé fait ce jour-là ou avant). Tous les relevés, par mois, filtrables par dépôt et par année, avec consultation, PDF à l'identique, modification et suppression (administrateurs). Fiches vierges de tous les dépôts en un PDF. |
+| Dépôts | Les dépôts et leurs lignes, avec le n° de cuve ALX de chaque ligne (ou « manuel »). Un administrateur ajoute un dépôt, modifie ses lignes (type, section, produit, repère, capacité, n° de cuve ALX, ordre), le supprime s'il n'a aucun relevé ou le désactive sinon (réactivable). |
 | Historique | Chaque relevé enregistré, modifié (valeurs avant et après) ou supprimé (copie complète conservée), et chaque changement d'accès, horodaté. |
+
+## Import de l'export ALX
+
+Bouton « Importer l'export ALX » de l'onglet Relevé (rôles saisie et admin). Fichier CSV (séparateur `;` ou `,`, virgule décimale) ou Excel (lu par SheetJS 0.20.3, chargé à la demande depuis cdn.sheetjs.com).
+
+- Seule la colonne **Stock mesuré** est reprise (consigne du 04/12/2026). Une cuve à 0 ou vide n'est pas préremplie : elle reste à saisir à la main. Le « Stock théorique » n'est jamais repris.
+- Une ligne de fiche est préremplie si elle porte le n° de la cuve (propriété `alx`, réglée dans l'onglet Dépôts). Les autres lignes, les camions et les cuves absentes du fichier restent en saisie manuelle ; les cuves du fichier rattachées à aucune ligne sont listées comme ignorées.
+- L'import ne touche pas la base : il remplit les brouillons de la date choisie, dépôt par dépôt (pastille verte dans le sélecteur, mention « Export ALX · cuve n » sur la ligne). Un dépôt qui a déjà un relevé à cette date n'est pas prérempli. Chaque relevé s'enregistre ensuite comme d'habitude.
+- Alertes sans blocage : capacité dépassée, code « Carburant » de l'export différent du produit de la ligne (codes déduits de l'export du 04/12/2026 : 1 gazole, 5 GNR XTL, 7 GNR, 10 fioul ordinaire, 12 HVO, 13 fioul 4 saisons), cuve en double dans le fichier.
 
 ## Règles
 
@@ -42,6 +52,8 @@ Masquer un bouton n'est pas une protection : les tables n'acceptent que la lectu
 | `js/config.js` | Produits et couleurs, fiches des 6 dépôts, contrôle des saisies, totaux (aucune dépendance) |
 | `js/pdf.js` | Fiches PDF A4, vierges ou remplies, une page par dépôt |
 | `js/app.js` | Session du portail, données Supabase, onglets |
+| `js/alx.js` | Lecture de l'export ALX et rapprochement avec les fiches (aucune dépendance) |
+| `supabase/sql/27_releve_depots_alx.sql` | Dépôts gérés dans l'outil (actif / désactivé, ajout, modification, suppression), n° de cuve ALX |
 | `supabase/sql/20_releve_stock.sql` | Installation : outil dans le portail, tables, contrôles, droits, historique, accès admin de quentin.d@hympyr.fr |
 | `outils/generer_sql.mjs` | Recopie les fiches de `js/config.js` dans le SQL : `node outils/generer_sql.mjs` |
 | `tests/` | `node --test tests/*.test.mjs` |
@@ -50,6 +62,5 @@ Aucun build. Bibliothèques chargées depuis un CDN : supabase-js 2.45.4, Chart.
 
 ## Modifier une fiche de dépôt
 
-1. Modifier la fiche dans `js/config.js` (garder les identifiants de ligne existants : ils relient les relevés entre eux dans le temps).
-2. `node outils/generer_sql.mjs`, puis `node --test tests/*.test.mjs`.
-3. Exécuter de nouveau `20_releve_stock.sql` dans Supabase : il est rejouable et met à jour les fiches sans toucher aux relevés.
+Depuis le script 27, dans l'outil : onglet **Dépôts** (administrateurs). La base contrôle les lignes (`rs_valider_lignes`) et trace chaque changement dans l'historique. Les relevés passés gardent la fiche de leur jour.
+`js/config.js` ne sert plus qu'à la première installation (le script 20 n'écrase plus une fiche existante) et aux tests.
