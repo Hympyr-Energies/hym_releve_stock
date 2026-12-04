@@ -76,3 +76,18 @@ test('le SQL 20 contient exactement les fiches de config.js', () => {
   const sql = readFileSync(new URL('../supabase/sql/20_releve_stock.sql', import.meta.url), 'utf8');
   assert.ok(sql.includes(valeursSQL()), 'Relancez : node outils/generer_sql.mjs');
 });
+
+test('camions : colonne GNR XTL saisie, contrôlée et totalisée', () => {
+  assert.deepEqual(C.PRODUITS_CAMION, ['FOD', 'GO', 'GNR', 'GNRXTL']);
+  const cam = sulpice.lignes.find(l => l.type === 'camion');
+  const R = C.normaliser(sulpice.lignes, { [cam.id]: { GNRXTL: '1 200,5', GNR: '300' } });
+  assert.deepEqual(R.valeurs[cam.id], { GNR: 300, GNRXTL: 1200.5 });
+  assert.equal(C.totaux(sulpice.lignes, R.valeurs).GNRXTL, 1200.5);
+  assert.match(C.normaliser(sulpice.lignes, { [cam.id]: { GNRXTL: 'abc' } }).erreurs[0].message, /GNR XTL : nombre attendu/);
+});
+
+test('le SQL 28 contrôle et totalise le GNR XTL des camions', () => {
+  const sql = readFileSync(new URL('../supabase/sql/28_releve_camion_gnr_xtl.sql', import.meta.url), 'utf8');
+  assert.ok(sql.includes("array['FOD', 'GO', 'GNR', 'GNRXTL']"));
+  assert.ok(sql.includes("unnest(array['FOD', 'GO', 'GNR', 'GNRXTL'])"));
+});

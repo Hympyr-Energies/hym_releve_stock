@@ -10,7 +10,7 @@
    - Types de ligne :
        cuve      une cuve, un produit, une capacité (m³, null = à compléter)
        jumelles  plusieurs cuves reliées à une même jauge : une ligne par cuve, un seul litrage
-       camion    immatriculation écrite à la main + litres par produit (fioul, gasoil, GNR)
+       camion    immatriculation écrite à la main + litres par produit (fioul, gasoil, GNR, GNR XTL)
        divers    cuve conso, conso interne, additif : libellé, capacité facultative, prix moyen facultatif
    ===================================================================== */
 (function (racine) {
@@ -26,8 +26,8 @@
     GNRXTL: { nom: 'GNR XTL', court: 'GNR XTL', famille: 'GNR', couleur: '#E07A12' }
   };
   const ORDRE_PRODUITS = ['FOD', 'FOD4S', 'GO', 'GOEFF', 'HVO', 'GNR', 'GNRXTL'];
-  /* Produits d'une ligne « camion », dans l'ordre des cases */
-  const PRODUITS_CAMION = ['FOD', 'GO', 'GNR'];
+  /* Produits d'une ligne « camion », dans l'ordre des cases (GNR XTL ajouté le 04/12/2026 à la demande de Quentin) */
+  const PRODUITS_CAMION = ['FOD', 'GO', 'GNR', 'GNRXTL'];
   const DIVERS = { couleur: '#1F704F', fond: '#D5E7DC' };
 
   const cuve = (id, section, produit, capacite, cuve, alx) => ({ id, section, type: 'cuve', produit, capacite, ...(cuve ? { cuve } : {}), ...(alx ? { alx } : {}) });
