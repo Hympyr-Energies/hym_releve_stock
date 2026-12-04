@@ -244,7 +244,7 @@
     function ligne(l, y, h) {
       const v = val(l.id);
       if (l.type === 'camion') {
-        const c = cols.prod, xs = c.x + c.w + GAP, ws = (W - M - xs - 2 * GAP) / 3;
+        const c = cols.prod, xs = c.x + c.w + GAP, nP = C.PRODUITS_CAMION.length, ws = (W - M - xs - (nP - 1) * GAP) / nP;
         // immatriculation : écrite à la main (fiche vierge) ou saisie
         box(c.x, y, c.w, h, 2.6, K.action); box(c.x + 1.3, y, c.w - 1.3, h, 2.2, K.sauge); fill(K.sauge); doc.rect(c.x + 1.3, y, 3, h, 'F');
         font('semibold', 6, K.deep); doc.text('Immatriculation', c.x + 5.3, y + 1.6 + 6 * .3528, { charSpace: .2 });
@@ -260,7 +260,7 @@
           fill(pr.couleur); doc.roundedRect(x + 1.3, y + 1.6, 1.1, h - 3.2, .55, .55, 'F');
           font('bold', 6.6, estClair(pr.couleur) ? '#6B5300' : pr.couleur); doc.text(pr.court, x + 4, y + 1.3 + 6.6 * .3528);
           font('semibold', 6.6, K.clair); doc.text('litres', x + ws - 3, y + h - 1.4, { align: 'right' });
-          if (typeof v[p] === 'number') { const t = C.litres(v[p]), s = tient(t, ws - 18, 10.5, 6, 'bold'); font('bold', s, K.deep); doc.text(t, x + 4, y + h - 1.6); }
+          if (typeof v[p] === 'number') { const t = C.litres(v[p]), s = tient(t, ws - 14, 10.5, 6, "bold"); font("bold", s, K.deep); doc.text(t, x + 4, y + h - 1.6); }
         });
         return;
       }

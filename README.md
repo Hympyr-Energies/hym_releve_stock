@@ -7,7 +7,7 @@ Adresse : https://hympyr-energies.github.io/hym_releve_stock/ · accès par le p
 
 | Onglet | Contenu |
 | --- | --- |
-| Relevé | Choix du dépôt et de la date, puis une ligne par cuve, comme sur la fiche papier : stock restant en litres, contrôle en direct de la capacité, taux de remplissage, écart avec le relevé précédent, jauge (Saint-Paul), prix moyen des consommations internes, camions (immatriculation et litres fioul, gasoil, GNR), observation. Brouillon conservé sur l'appareil tant que le relevé n'est pas enregistré. Après enregistrement : fiche PDF remplie. Fiche vierge PDF imprimable à tout moment. |
+| Relevé | Choix du dépôt et de la date, puis une ligne par cuve, comme sur la fiche papier : stock restant en litres, contrôle en direct de la capacité, taux de remplissage, écart avec le relevé précédent, jauge (Saint-Paul), prix moyen des consommations internes, camions (immatriculation et litres fioul, gasoil, GNR, GNR XTL), observation. Brouillon conservé sur l'appareil tant que le relevé n'est pas enregistré. Après enregistrement : fiche PDF remplie. Fiche vierge PDF imprimable à tout moment. |
 | Données | État de chaque dépôt (dernier relevé, ancienneté, taux de remplissage, stock par produit). Courbe d'évolution sur 1 mois, 3 mois, 6 mois, 1 an ou tout l'historique, tous dépôts ou un dépôt, par produit, par dépôt ou par cuve. Remplissage de chaque cuve (rouge sous 15 %). Écarts d'un relevé à l'autre. Consommations internes, additif et prix moyen. |
 | Archives | Stock de chaque dépôt à une date donnée (dernier relevé fait ce jour-là ou avant). Tous les relevés, par mois, filtrables par dépôt et par année, avec consultation, PDF à l'identique, modification et suppression (administrateurs). Fiches vierges de tous les dépôts en un PDF. |
 | Dépôts | Les dépôts et leurs lignes, avec le n° de cuve ALX de chaque ligne (ou « manuel »). Un administrateur ajoute un dépôt, modifie ses lignes (type, section, produit, repère, capacité, n° de cuve ALX, ordre), le supprime s'il n'a aucun relevé ou le désactive sinon (réactivable). |
@@ -53,6 +53,7 @@ Masquer un bouton n'est pas une protection : les tables n'acceptent que la lectu
 | `js/pdf.js` | Fiches PDF A4, vierges ou remplies, une page par dépôt |
 | `js/app.js` | Session du portail, données Supabase, onglets |
 | `js/alx.js` | Lecture de l'export ALX et rapprochement avec les fiches (aucune dépendance) |
+| `supabase/sql/28_releve_camion_gnr_xtl.sql` | Colonne GNR XTL des camions : contrôle et totaux en base |
 | `supabase/sql/27_releve_depots_alx.sql` | Dépôts gérés dans l'outil (actif / désactivé, ajout, modification, suppression), n° de cuve ALX |
 | `supabase/sql/20_releve_stock.sql` | Installation : outil dans le portail, tables, contrôles, droits, historique, accès admin de quentin.d@hympyr.fr |
 | `outils/generer_sql.mjs` | Recopie les fiches de `js/config.js` dans le SQL : `node outils/generer_sql.mjs` |

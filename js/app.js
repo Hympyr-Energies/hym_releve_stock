@@ -263,7 +263,7 @@ async function changerFiche() {
 
 function ligneForm(l, { jauge, prix, lecture }) {
   const v = S.form[l.id] || {}, dis = lecture ? 'disabled' : '', coul = couleurLigne(l);
-  const inp = (champ, ph, cls = '', lib = '') => `<input class="in ${cls}" data-id="${l.id}" data-champ="${champ}" value="${esc(v[champ] ?? '')}" placeholder="${esc(ph)}" ${['litres', 'prix', 'FOD', 'GO', 'GNR'].includes(champ) ? 'inputmode="decimal" autocomplete="off"' : ''} aria-label="${esc(lib || ph)}" ${dis}>`;
+  const inp = (champ, ph, cls = '', lib = '') => `<input class="in ${cls}" data-id="${l.id}" data-champ="${champ}" value="${esc(v[champ] ?? '')}" placeholder="${esc(ph)}" ${['litres', 'prix', ...C.PRODUITS_CAMION].includes(champ) ? 'inputmode="decimal" autocomplete="off"' : ''} aria-label="${esc(lib || ph)}" ${dis}>`;
   if (l.type === 'camion') return `<div class="fl cam" data-id="${l.id}">
       <div class="fl-p div"><span class="ico">${ic('truck')}</span><div class="fl-t"><b>Camion</b><span>Immatriculation écrite à la main</span></div></div>
       <label class="fl-f">Immatriculation${inp('immat', 'AB-123-CD', 'immat', 'Immatriculation du camion')}</label>
