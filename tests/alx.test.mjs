@@ -50,11 +50,11 @@ test('lignes sans n° ALX = saisie manuelle ; cuves du fichier non rattachées l
   assert.deepEqual(R.ignorees.map(c => c.cuve).sort(), ['110', '3301', '3302', '3303', '3304', '4', '5', '6', '8104'].sort());
 });
 
-test('contrôle du code carburant : Montréjeau 6511 / 6513 signalés', () => {
-  const al = dep(4).lignes.filter(x => x.alertes.length).map(x => x.ligne.id).sort();
-  assert.deepEqual(al, ['4-FOD', '4-GNR']);
-  // aucune autre alerte sur les dépôts rapprochés
-  R.depots.filter(d => d.fiche.code !== 4).forEach(d => d.lignes.forEach(x => assert.deepEqual(x.alertes, [], x.ligne.id)));
+test('contrôle du code carburant : aucune incohérence (Montréjeau corrigé le 05/12)', () => {
+  R.depots.forEach(d => d.lignes.forEach(x => assert.deepEqual(x.alertes, [], x.ligne.id)));
+  // une cuve rattachée au mauvais produit est signalée
+  const r = A.rapprocher([{ code: 9, lignes: [{ id: '9-X', type: 'cuve', produit: 'FOD', capacite: 40, alx: '6511' }] }], lu.cuves, { capacite: C.capaciteLitres });
+  assert.match(r.depots[0].lignes[0].alertes[0], /GNR \(code 7\)/);
 });
 
 test('valeurs préremplies acceptées par le contrôle de saisie', () => {
