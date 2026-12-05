@@ -74,8 +74,8 @@
     ] },
     { code: 4, nom: 'Montréjeau', court: 'Montréjeau', lignes: [
       cuve('4-GOE', 'Gazole', 'GOEFF', 15, null, '6512'),
-      cuve('4-GNR', 'GNR', 'GNR', 40, null, '6513'),
-      cuve('4-FOD', 'Fioul', 'FOD', 25, null, '6511'),
+      cuve('4-GNR', 'GNR', 'GNR', 40, null, '6511'),
+      cuve('4-FOD', 'Fioul', 'FOD', 25, null, '6513'),
       divers('4-ADD', 'Divers', 'Additif')
     ] },
     { code: 5, nom: 'Lannemezan', court: 'Lannemezan', lignes: [
