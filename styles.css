@@ -604,7 +604,7 @@ h3.mois:first-child{margin-top:0}
 .alx-n.man{background:color-mix(in srgb,var(--text) 7%,transparent);color:var(--muted);font-weight:500}
 .dep-id{display:grid;grid-template-columns:110px minmax(0,1.4fr) minmax(0,1fr) auto;gap:16px;margin-top:20px;align-items:end}
 .dep-id .tog{min-height:48px}
-.ed-h,.ed-l{display:grid;grid-template-columns:150px minmax(0,1fr) minmax(0,1.4fr) minmax(0,.9fr) 130px 120px 116px;gap:10px;align-items:center}
+.ed-h,.ed-l{display:grid;grid-template-columns:140px minmax(0,.9fr) minmax(0,1.3fr) minmax(0,.8fr) 116px 108px 100px 116px;gap:10px;align-items:center}
 .ed-h{margin-top:24px;padding:0 12px 8px;font-size:12px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
 .ed-ls{display:flex;flex-direction:column;gap:8px}
 .ed-l{padding:10px 12px;border-radius:14px;background:var(--tile);border:1px solid var(--hair);box-shadow:inset 4px 0 0 var(--c)}
@@ -629,3 +629,41 @@ h3.mois:first-child{margin-top:0}
 }
 .imp-t th{white-space:nowrap}
 .imp-t td{padding-top:9px;padding-bottom:9px}
+
+/* ===================== Décision « où livrer le prochain camion » (05/12/2026) ===================== */
+.rea-syn{margin:4px 0 16px}
+.pchip.rea{font-weight:500}
+.pchip.rea.al{box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--err) 55%,transparent)}
+.pchip.rea.al b:first-of-type{color:var(--err)}
+table.t-rea td{vertical-align:middle}
+table.t-rea td .s{display:block;font-size:11.5px;color:var(--muted);font-weight:400;line-height:1.35}
+table.t-rea td .s.vieux{color:var(--warn);font-weight:600}
+table.t-rea td .dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:7px;vertical-align:1px}
+table.t-rea tr.rea-seuil td{background:color-mix(in srgb,var(--err) 6%,transparent)}
+table.t-rea tr.rea-plein td,table.t-rea tr.rea-inconnu td{color:var(--muted)}
+.rea-jb{position:relative;display:block;width:84px;max-width:100%;margin:2px 0 4px}
+.rea-jb .mk{position:absolute;top:-3px;bottom:-3px;width:2px;border-radius:2px;background:var(--text);opacity:.55;transform:translateX(-1px)}
+.cam-n{font-size:17px;color:var(--head)}
+.rea-reg{display:grid;grid-template-columns:minmax(0,1fr) 150px 170px auto;gap:14px;align-items:end;margin-top:18px;padding-top:16px;border-top:1px solid var(--hair)}
+.rea-reg > .s{font-size:12.5px;color:var(--muted);align-self:center}
+.rea-reg .in{min-height:44px}
+.hist{padding-top:20px;padding-bottom:20px}
+.hist-t{display:flex;width:100%;align-items:center;justify-content:space-between;gap:16px;text-align:left}
+.hist-t h2{display:block}
+.hist-t .s{display:block;font-size:13px;color:var(--muted);margin-top:4px}
+.hist-t .chev{width:24px;height:24px;transition:transform .45s var(--ease)}
+.hist.open .hist-t .chev{transform:rotate(180deg)}
+.hist-c{overflow:hidden}
+.sub-p{margin-top:22px;padding:20px;border-radius:var(--r-md);background:var(--tile);border:1px solid var(--hair)}
+.hist-c .grid2{margin-top:0}
+@media (max-width:860px){
+  .rea-reg{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+  .rea-reg > .s{grid-column:1/-1}
+  .sub-p{padding:14px}
+}
+.rea-syn{justify-content:flex-start}
+#dReappro{overflow-x:auto}
+table.t-rea{min-width:860px}
+table.t-rea th,table.t-rea td{padding-left:10px;padding-right:10px}
+table.t-rea .chip{white-space:nowrap}
+#dReappro{margin-bottom:0;border-radius:0}

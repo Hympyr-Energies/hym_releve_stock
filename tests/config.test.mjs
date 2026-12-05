@@ -91,3 +91,23 @@ test('le SQL 28 contrôle et totalise le GNR XTL des camions', () => {
   assert.ok(sql.includes("array['FOD', 'GO', 'GNR', 'GNRXTL']"));
   assert.ok(sql.includes("unnest(array['FOD', 'GO', 'GNR', 'GNRXTL'])"));
 });
+
+test('où livrer le prochain camion : creux, camions complets, seuil, tri par urgence', () => {
+  const f = { code: 9, lignes: [
+    { id: '9-A', type: 'cuve', produit: 'GO', capacite: 40 },                 // 5 000 L : sous 20 % -> seuil
+    { id: '9-B', type: 'cuve', produit: 'GNR', capacite: 120, seuil: 30 },    // 25 000 L : seuil propre 30 m³ -> seuil
+    { id: '9-C', type: 'cuve', produit: 'FOD', capacite: 60 },                // 20 000 L : creux 40 m³ -> 1 camion
+    { id: '9-D', type: 'cuve', produit: 'FOD4S', capacite: 40 },              // 30 000 L : creux 10 m³ -> plein
+    { id: '9-E', type: 'jumelles', produit: 'GNR', capacites: [60, 60] },    // pas de mesure -> inconnu
+    { id: '9-F', type: 'camion' }
+  ] };
+  const rel = { valeurs: { '9-A': { litres: 5000 }, '9-B': { litres: 25000 }, '9-C': { litres: 20000 }, '9-D': { litres: 30000 } } };
+  const rows = C.reappro([f], () => rel, { volume: 30, seuilPct: 20 });
+  assert.deepEqual(rows.map(x => [x.ligne.id, x.statut]), [['9-A', 'seuil'], ['9-B', 'seuil'], ['9-C', 'camion'], ['9-D', 'plein'], ['9-E', 'inconnu']]);
+  const b = rows.find(x => x.ligne.id === '9-B');
+  assert.equal(b.creux, 95000); assert.equal(b.camions, 3); assert.ok(b.seuilPropre);
+  assert.equal(rows.find(x => x.ligne.id === '9-C').camions, 1);
+  const s = C.syntheseReappro(rows);
+  assert.deepEqual(s.find(x => x.produit === 'GNR'), { produit: 'GNR', sousSeuil: 1, creux: 95000, camions: 3, cuves: 2 });
+  assert.equal(C.reappro([f], () => null).every(x => x.statut === 'inconnu'), true);
+});
