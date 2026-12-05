@@ -13,6 +13,14 @@ Adresse : https://hympyr-energies.github.io/hym_releve_stock/ · accès par le p
 | Dépôts | Les dépôts et leurs lignes, avec le n° de cuve ALX de chaque ligne (ou « manuel »). Un administrateur ajoute un dépôt, modifie ses lignes (type, section, produit, repère, capacité, n° de cuve ALX, ordre), le supprime s'il n'a aucun relevé ou le désactive sinon (réactivable). |
 | Historique | Chaque relevé enregistré, modifié (valeurs avant et après) ou supprimé (copie complète conservée), et chaque changement d'accès, horodaté. |
 
+## Onglet Données : décider à la clôture du 30
+
+Chaque bloc de tête répond à une décision (consigne de Quentin, 05/12/2026) ; le reste est rangé dans le volet repliable « Historique des stocks ».
+
+- **Où livrer le prochain camion** (responsable approvisionnement, après le relevé du 30) : pour chaque cuve des dépôts actifs, au dernier relevé du dépôt, creux (capacité − stock), nombre de camions complets qu'elle peut recevoir, position par rapport au seuil bas. Classement : sous le seuil, puis livrable (creux décroissant), puis pas la place, puis non relevée. Filtre par produit, synthèse par produit. Un relevé de plus de 20 jours plus ancien que le plus récent est signalé.
+- Réglages (administrateurs, SQL 30) : volume d'un camion complet (30 m³ par défaut, hypothèse) et seuil bas par défaut (20 % de la capacité). Seuil propre à une cuve, en m³, dans l'onglet Dépôts.
+- **État des dépôts** : le relevé du mois est-il fait ?
+
 ## Import de l'export ALX
 
 Bouton « Importer l'export ALX » de l'onglet Relevé (rôles saisie et admin). Fichier CSV (séparateur `;` ou `,`, virgule décimale) ou Excel (lu par SheetJS 0.20.3, chargé à la demande depuis cdn.sheetjs.com).
@@ -53,6 +61,7 @@ Masquer un bouton n'est pas une protection : les tables n'acceptent que la lectu
 | `js/pdf.js` | Fiches PDF A4, vierges ou remplies, une page par dépôt |
 | `js/app.js` | Session du portail, données Supabase, onglets |
 | `js/alx.js` | Lecture de l'export ALX et rapprochement avec les fiches (aucune dépendance) |
+| `supabase/sql/30_releve_reappro.sql` | Décision « où livrer le prochain camion » : volume d'un camion, seuil par défaut, seuil par cuve |
 | `supabase/sql/28_releve_camion_gnr_xtl.sql` | Colonne GNR XTL des camions : contrôle et totaux en base |
 | `supabase/sql/27_releve_depots_alx.sql` | Dépôts gérés dans l'outil (actif / désactivé, ajout, modification, suppression), n° de cuve ALX |
 | `supabase/sql/20_releve_stock.sql` | Installation : outil dans le portail, tables, contrôles, droits, historique, accès admin de quentin.d@hympyr.fr |

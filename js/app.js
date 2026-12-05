@@ -56,7 +56,8 @@ const S = {
   user: null, email: '', nom: '', role: null, admin: false, saisie: false,
   fiches: [], depots: [], releves: [], journal: [], frequence: 'mensuel', sql27: true,
   tab: 'releve', depot: store.get('rs-depot', 1), date: aujourdhui(), form: {}, alx: {}, par: '', commentaire: '', edit: null, apres: null, envoi: false,
-  d: { periode: store.get('rs-d-periode', null), depot: store.get('rs-d-depot', 'tous'), vue: store.get('rs-d-vue', 'produit') },
+  d: { periode: store.get('rs-d-periode', null), depot: store.get('rs-d-depot', 'tous'), vue: store.get('rs-d-vue', 'produit'), prodRea: store.get('rs-d-rea', 'tous'), hist: store.get('rs-d-hist', false) },
+  reappro: { volume: 30, seuilPct: 20, sql30: false },
   archDepot: 'tous', archAnnee: 'tout', archDate: null, histFiltre: 'tout'
 };
 const TABS = [['releve', 'Relevé', 'form'], ['donnees', 'Données', 'chart'], ['archives', 'Archives', 'archive'], ['depots', 'Dépôts', 'depot'], ['historique', 'Historique', 'clock']];
@@ -406,9 +407,11 @@ async function changerFrequence(k) {
 }
 function renderDonnees() {
   renderFrequence();
-  seg($('#dPeriode'), PERIODES.map(p => [p[0], p[1]]), S.d.periode, k => { S.d.periode = k; store.set('rs-d-periode', k); renderDonneesCorps(true); });
   if (S.d.depot !== 'tous' && !fiche(S.d.depot)) S.d.depot = 'tous';
-  renderDonneesCorps();
+  renderReappro();
+  $('#dHistBtn').onclick = () => ouvrirHist(!S.d.hist);
+  renderEtat();
+  ouvrirHist(!!S.d.hist, true);
 }
 /* Fondu doux : les blocs s'effacent, se mettent à jour, puis reviennent en cascade (aucun changement brutal) */
 function fondu(els, maj) {
@@ -420,11 +423,8 @@ function fondu(els, maj) {
 let fonduJob = 0;
 function renderDonneesCorps(doux) {
   if (doux) { const j = ++fonduJob; fondu(['#dEtat', '#dRemp', '#dVar', '#dConso', '#dRempSous', '#dVarSous'].map(s => $(s)), () => { if (j === fonduJob) renderDonneesCorps(); }); return; }
-  seg($('#dDepot'), [['tous', 'Tous'], ...S.fiches.map(f => [f.code, f.court])], S.d.depot, k => { S.d.depot = k === 'tous' ? 'tous' : +k; store.set('rs-d-depot', S.d.depot); renderDonneesCorps(true); });
-  const vues = S.d.depot === 'tous' ? [['produit', 'Par produit'], ['depot', 'Par dépôt']] : [['produit', 'Par produit'], ['cuve', 'Par cuve']];
-  if (!vues.some(v => v[0] === S.d.vue)) S.d.vue = 'produit';
-  seg($('#dVue'), vues, S.d.vue, k => { S.d.vue = k; store.set('rs-d-vue', k); renderEvo(); });
-  renderEtat(); renderEvo(); renderRemplissage(); renderVariations(); renderConso();
+  renderEtat();
+  if (S.d.hist) renderHistDonnees();
 }
 /* Taux de remplissage d'un relevé : stock en cuve / capacité connue (cuves et cuves reliées) */
 function tauxReleve(r) {
@@ -562,6 +562,91 @@ function renderConso() {
 }
 
 /* =====================================================================
+   DÉCISION DE CLÔTURE : où livrer le prochain camion (05/12/2026)
+   Décision : vers quel dépôt et quelle cuve orienter les prochains achats, et combien.
+   Qui : responsable approvisionnement, après le relevé du 30. Calcul : C.reappro (js/config.js).
+   ===================================================================== */
+const STATUT_REA = {
+  seuil: { l: 'Sous le seuil', c: 'err', t: 'À livrer en priorité' },
+  camion: { l: '', c: '', t: 'Peut recevoir au moins un camion complet' },
+  plein: { l: 'Pas la place', c: 'wait', t: 'Pas la place pour un camion complet' },
+  inconnu: { l: 'Non relevée', c: 'wait', t: 'Aucune mesure au dernier relevé, ou capacité à compléter' }
+};
+const m3s = n => C.m3(n) + ' m³';
+function renderReappro() {
+  const rows = C.reappro(S.fiches, code => relevesDe(code)[0] || null, S.reappro);
+  const prods = C.ORDRE_PRODUITS.filter(p => rows.some(x => x.ligne.produit === p));
+  if (S.d.prodRea !== 'tous' && !prods.includes(S.d.prodRea)) S.d.prodRea = 'tous';
+  seg($('#dReapproProd'), [['tous', 'Tous'], ...prods.map(p => [p, C.PRODUITS[p].court, C.PRODUITS[p].couleur])], S.d.prodRea,
+    k => { S.d.prodRea = k; store.set('rs-d-rea', k); fondu([$('#dReappro'), $('#dReapproSyn')], renderReapproCorps); });
+  S._rea = rows;
+  const dates = [...new Set(S.fiches.map(f => (relevesDe(f.code)[0] || {}).date_stock).filter(Boolean))].sort();
+  $('#dReapproSous').textContent = (dates.length ? `Au dernier relevé de chaque dépôt (${dates.length === 1 ? 'le ' + C.dateFr(dates[0]) : `du ${C.dateFr(dates[0])} au ${C.dateFr(dates[dates.length - 1])}`}). ` : '')
+    + `Creux = capacité − stock. Un camion complet = ${C.litres(S.reappro.volume)} m³. Seuil bas : celui de la cuve, sinon ${C.litres(S.reappro.seuilPct)} % de sa capacité.`;
+  renderReapproCorps(); renderReglagesReappro();
+}
+function renderReapproCorps() {
+  const rows = (S._rea || []).filter(x => S.d.prodRea === 'tous' || x.ligne.produit === S.d.prodRea);
+  const syn = C.syntheseReappro(rows);
+  $('#dReapproSyn').innerHTML = syn.map(s => `<span class="pchip rea ${s.sousSeuil ? 'al' : ''}" style="--c:${C.PRODUITS[s.produit].couleur}"><i></i>${esc(C.PRODUITS[s.produit].court)}
+    ${s.sousSeuil ? `<b>${s.sousSeuil} sous le seuil</b> · ` : ''}<b>${s.camions}</b> camion${s.camions > 1 ? 's' : ''} possible${s.camions > 1 ? 's' : ''} · creux ${m3s(s.creux)}</span>`).join('');
+  if (!rows.length) { $('#dReappro').innerHTML = `<div class="empty"><span class="ic">${ic('truck')}</span><h3>Aucune cuve à afficher</h3><p>Le classement apparaît dès le premier relevé enregistré.</p></div>`; return; }
+  const derniere = rows.reduce((m, x) => x.releve && x.releve.date_stock > m ? x.releve.date_stock : m, '');
+  $('#dReappro').innerHTML = `<table class="g t-rea"><thead><tr><th>Dépôt</th><th>Cuve</th><th class="r">Stock</th><th>Remplissage</th><th class="r">Seuil bas</th><th class="r">Creux</th><th class="r">Camions complets</th><th>Décision</th></tr></thead><tbody>
+    ${rows.map(x => { const st = STATUT_REA[x.statut], l = x.ligne, vieux = x.releve && derniere && ecartJours(x.releve.date_stock, derniere) > 20;
+      return `<tr class="rea-${x.statut}"><td><b>${esc(x.fiche.court)}</b>${x.releve ? `<span class="s ${vieux ? 'vieux' : ''}">${vieux ? 'relevé ancien · ' : ''}${C.dateFr(x.releve.date_stock)}</span>` : '<span class="s">aucun relevé</span>'}</td>
+        <td><i class="dot" style="background:${C.PRODUITS[l.produit].couleur}"></i>${esc(nomLigne(l))}${l.cuve ? ` · ${esc(l.cuve)}` : ''}<span class="s">${x.capacite ? m3s(x.capacite) : 'capacité à compléter'}</span></td>
+        <td class="r num">${x.litres === null ? '—' : m3s(x.litres)}</td>
+        <td>${x.taux === null ? '' : `<span class="jb rea-jb"><i class="${x.statut === 'seuil' ? 'bas' : ''}" style="width:${Math.min(100, x.taux * 100).toFixed(1)}%"></i>${x.seuil && x.capacite ? `<b class="mk" style="left:${Math.min(100, x.seuil / x.capacite * 100).toFixed(1)}%"></b>` : ''}</span><span class="s">${Math.round(x.taux * 100)} %</span>`}</td>
+        <td class="r num">${x.seuil === null ? '—' : m3s(x.seuil)}<span class="s">${x.seuilPropre ? 'propre à la cuve' : x.seuil === null ? '' : 'par défaut'}</span></td>
+        <td class="r num">${x.creux === null ? '—' : m3s(x.creux)}</td>
+        <td class="r num"><b class="cam-n">${x.statut === 'inconnu' ? '—' : x.camions}</b></td>
+        <td><span class="chip ${st.c}" title="${esc(st.t)}">${x.statut === 'camion' ? `Livrable · ${x.camions} camion${x.camions > 1 ? 's' : ''}` : st.l}</span></td></tr>`; }).join('')}</tbody></table>`;
+}
+/* Réglages partagés (administrateurs) : volume d'un camion complet, seuil par défaut */
+function renderReglagesReappro() {
+  const box = $('#dReapproReg');
+  if (!S.admin) { box.innerHTML = ''; return; }
+  box.innerHTML = `<form class="rea-reg" id="reaForm" novalidate>
+    <span class="s">${S.reappro.sql30 ? 'Réglages communs à tous les utilisateurs. Le seuil propre à une cuve se règle dans l\'onglet Dépôts.' : 'Exécutez le script 30_releve_reappro.sql pour enregistrer ces réglages (valeurs par défaut affichées).'}</span>
+    <label class="field">Camion complet<span class="u-wrap"><input class="in num" id="reaVol" inputmode="decimal" value="${esc(String(S.reappro.volume).replace('.', ','))}"><em>m³</em></span></label>
+    <label class="field">Seuil bas par défaut<span class="u-wrap"><input class="in num" id="reaSeuil" inputmode="decimal" value="${esc(String(S.reappro.seuilPct).replace('.', ','))}"><em>%</em></span></label>
+    <button class="btn ghost sm mag" id="reaOk" ${S.reappro.sql30 ? '' : 'disabled'}>${ic('check')}Enregistrer</button></form>`;
+  $('#reaForm').onsubmit = async e => {
+    e.preventDefault();
+    const v = C.lireNombre($('#reaVol').value), p = C.lireNombre($('#reaSeuil').value);
+    $('#reaVol').classList.toggle('bad', !(v > 0 && v <= 100)); $('#reaSeuil').classList.toggle('bad', !(p > 0 && p < 100));
+    if (!(v > 0 && v <= 100) || !(p > 0 && p < 100)) { toast('Volume entre 0 et 100 m³, seuil entre 0 et 100 %', 'alert'); return; }
+    const b = $('#reaOk'); b.disabled = true;
+    const { error } = await sb.rpc('rs_definir_reappro', { p_volume: v, p_seuil: p });
+    b.disabled = false;
+    if (error) { toast(msgErreur(error, 'Réglage non enregistré'), 'alert'); return; }
+    S.reappro.volume = Math.round(v * 10) / 10; S.reappro.seuilPct = Math.round(p * 10) / 10;
+    toast('Réglages enregistrés'); chargerJournal();
+    fondu([$('#dReappro'), $('#dReapproSyn'), $('#dReapproSous')], renderReappro);
+  };
+}
+/* Volet « Historique des stocks » : replié par défaut, ouverture et fermeture en douceur */
+function ouvrirHist(ouvert, instant) {
+  const btn = $('#dHistBtn'), c = $('#dHistCorps'); if (!btn) return;
+  S.d.hist = ouvert; store.set('rs-d-hist', ouvert); btn.setAttribute('aria-expanded', ouvert); $('#dHist').classList.toggle('open', ouvert);
+  if (ouvert) {
+    c.hidden = false; renderHistDonnees();
+    if (!instant && !RM) { const h = c.scrollHeight; c.animate([{ height: '0px', opacity: 0 }, { height: h + 'px', opacity: 1 }], { duration: 520, easing: EASE }); stagger(c); }
+    requestAnimationFrame(() => $$('.seg', c).forEach(b => { if (b._ind) place(b._ind, $('button.on', b), true); }));
+  } else if (instant || RM) c.hidden = true;
+  else c.animate([{ height: c.offsetHeight + 'px', opacity: 1 }, { height: '0px', opacity: 0 }], { duration: 320, easing: 'cubic-bezier(.4,0,.2,1)' }).finished.then(() => { if (!S.d.hist) c.hidden = true; }, () => {});
+}
+function renderHistDonnees() {
+  seg($('#dPeriode'), PERIODES.map(p => [p[0], p[1]]), S.d.periode, k => { S.d.periode = k; store.set('rs-d-periode', k); renderDonneesCorps(true); });
+  seg($('#dDepot'), [['tous', 'Tous'], ...S.fiches.map(f => [f.code, f.court])], S.d.depot, k => { S.d.depot = k === 'tous' ? 'tous' : +k; store.set('rs-d-depot', S.d.depot); renderDonneesCorps(true); });
+  const vues = S.d.depot === 'tous' ? [['produit', 'Par produit'], ['depot', 'Par dépôt']] : [['produit', 'Par produit'], ['cuve', 'Par cuve']];
+  if (!vues.some(v => v[0] === S.d.vue)) S.d.vue = 'produit';
+  seg($('#dVue'), vues, S.d.vue, k => { S.d.vue = k; store.set('rs-d-vue', k); renderEvo(); });
+  renderEvo(); renderRemplissage(); renderVariations(); renderConso();
+}
+
+/* =====================================================================
    ONGLET ARCHIVES
    ===================================================================== */
 function renderArchives() {
@@ -670,6 +755,7 @@ function decrireJournal(e) {
     case 'depot_desactive': return { i: 'depot', c: 'err', t: `Dépôt désactivé · ${nom}`, p: `${d.releves} relevé${d.releves > 1 ? 's' : ''} conservé${d.releves > 1 ? 's' : ''} dans les archives`, l: [] };
     case 'depot_reactive': return { i: 'depot', c: '', t: `Dépôt réactivé · ${nom}`, p: `Dépôt n° ${d.depot}`, l: [] };
     case 'depot_supprime': return { i: 'trash', c: 'err', t: `Dépôt supprimé · ${nom}`, p: 'Aucun relevé enregistré · copie de la fiche conservée', l: [] };
+    case 'reappro_modifie': return { i: 'truck', c: '', t: `Réglages de livraison · camion ${C.litres(d.volume)} m³, seuil ${C.litres(d.seuil)} %`, p: d.volume_avant ? `Avant : camion ${d.volume_avant} m³, seuil ${d.seuil_avant} %` : '', l: [] };
     case 'frequence_modifiee': return { i: 'clock', c: '', t: `Rythme de relevé · ${(FREQUENCES[d.apres] || {}).libelle || d.apres}`, p: d.avant ? `Avant : ${((FREQUENCES[d.avant] || {}).libelle || d.avant).toLowerCase()}` : '', l: [] };
     case 'acces_ajoute': return { i: 'key', c: 'acces', t: `Accès ajouté · ${d.email || ''}`, p: `Rôle : ${ROLE_L[d.role] || d.role}${d.expire_le ? ` jusqu'au ${dateHeure(d.expire_le).j}` : ''}`, l: [] };
     case 'acces_modifie': return { i: 'key', c: 'acces', t: `Accès modifié · ${d.email || ''}`, p: `${ROLE_L[d.role_avant] || d.role_avant || ''} → ${ROLE_L[d.role] || d.role}${d.expire_le ? ` jusqu'au ${dateHeure(d.expire_le).j}` : ''}`, l: [] };
@@ -679,7 +765,7 @@ function decrireJournal(e) {
 }
 function listeHistorique(anim) {
   const box = $('#histList');
-  const fl = { tout: () => true, releve: e => e.action.startsWith('releve'), depot: e => e.action.startsWith('depot'), acces: e => e.action.startsWith('acces') || e.action === 'frequence_modifiee' }[S.histFiltre];
+  const fl = { tout: () => true, releve: e => e.action.startsWith('releve'), depot: e => e.action.startsWith('depot'), acces: e => e.action.startsWith('acces') || e.action === 'frequence_modifiee' || e.action === 'reappro_modifie' }[S.histFiltre];
   const l = S.journal.filter(fl);
   if (!l.length) { box.innerHTML = `<div class="empty"><span class="ic">${ic('clock')}</span><h3>Rien pour le moment</h3><p>Chaque relevé et chaque changement d'accès sera consigné ici, avec sa date et son heure.</p></div>`; return; }
   box.innerHTML = l.map(e => { const x = decrireJournal(e), { j, h } = dateHeure(e.le);
@@ -848,7 +934,7 @@ function ouvrirEditeurDepot(f) {
   if (!S.sql27) { toast('Exécutez d\'abord le script 27_releve_depots_alx.sql dans Supabase', 'alert'); return; }
   ED.nouveau = !f; ED.seq = 0;
   ED.code = f ? f.code : (Array.from({ length: 99 }, (_, i) => i + 1).find(n => !fiche(n)) || '');
-  ED.lignes = f ? clone(f.lignes).map(l => ({ ...l, _cap: capTexte(l) })) : [{ _k: ++ED.seq, type: 'cuve', section: 'Fioul', produit: 'FOD', _cap: '', alx: '' }];
+  ED.lignes = f ? clone(f.lignes).map(l => ({ ...l, _cap: capTexte(l), _seuil: typeof l.seuil === 'number' ? String(l.seuil).replace('.', ',') : '' })) : [{ _k: ++ED.seq, type: 'cuve', section: 'Fioul', produit: 'FOD', _cap: '', alx: '' }];
   $('#depLabel').textContent = f ? `Dépôt n° ${f.code}` : 'Nouveau dépôt';
   $('#depTitre').textContent = f ? `Modifier ${f.nom}` : 'Ajouter un dépôt';
   $('#depSous').textContent = f ? 'Les relevés déjà enregistrés gardent la fiche de leur jour : une ligne retirée ou modifiée ici ne change pas les archives.' : 'Le n° du dépôt relie ses relevés dans le temps : il ne pourra plus être changé.';
@@ -869,11 +955,12 @@ function ligneEdHTML(l, i, n) {
   const rep = t === 'cuve' ? `<input class="in" data-f="cuve" value="${esc(l.cuve || '')}" placeholder="facultatif" maxlength="40" aria-label="Repère de la cuve">`
     : t === 'divers' ? `<button type="button" class="tog ${l.prix ? 'on' : ''}" data-f="prix" aria-pressed="${!!l.prix}"><span class="bx">${ic('check')}</span>Prix moyen</button>` : '<span></span>';
   const cap = t === 'camion' ? '<span></span>' : `<span class="u-wrap"><input class="in num" data-f="cap" value="${esc(l._cap || '')}" inputmode="decimal" placeholder="${t === 'jumelles' ? '60 + 60' : t === 'divers' ? 'facultatif' : 'à compléter'}" aria-label="Capacité en m³"><em>m³</em></span>`;
+  const seuil = t === 'cuve' || t === 'jumelles' ? `<span class="u-wrap"><input class="in num" data-f="seuil" value="${esc(l._seuil ?? '')}" inputmode="decimal" placeholder="défaut" aria-label="Seuil bas en m³"><em>m³</em></span>` : '<span></span>';
   const alx = t === 'camion' ? '<span></span>' : `<input class="in num" data-f="alx" value="${esc(l.alx || '')}" placeholder="manuel" maxlength="12" aria-label="N° de cuve ALX">`;
   return `<div class="ed-l" data-k="${esc(k)}" style="--c:${t === 'cuve' || t === 'jumelles' ? C.PRODUITS[l.produit].couleur : C.DIVERS.couleur}">
     <select class="in" data-f="type" aria-label="Type de ligne">${opt(TYPES_LIGNE, t)}</select>
     <input class="in" data-f="section" value="${esc(l.section || '')}" placeholder="Fioul, Gazole, GNR…" maxlength="60" aria-label="Section">
-    ${prod}${rep}${cap}${alx}
+    ${prod}${rep}${cap}${seuil}${alx}
     <div class="ed-act"><button type="button" class="icon-btn sm" data-ed="haut" ${i === 0 ? 'disabled' : ''} aria-label="Monter">${ic('up')}</button><button type="button" class="icon-btn sm" data-ed="bas" ${i === n - 1 ? 'disabled' : ''} aria-label="Descendre">${ic('dn')}</button><button type="button" class="icon-btn sm danger" data-ed="suppr" aria-label="Retirer la ligne">${ic('x')}</button></div>
   </div>`;
 }
@@ -887,7 +974,7 @@ const ligneEd = k => ED.lignes.find(l => (l.id || 'n' + l._k) === k);
 $('#depLignes').addEventListener('input', e => {
   const f = e.target.dataset.f; if (!f || f === 'type' || f === 'produit') return;
   const l = ligneEd(cleLigneEd(e.target)); if (!l) return;
-  if (f === 'cap') l._cap = e.target.value; else l[f] = e.target.value;
+  if (f === 'cap') l._cap = e.target.value; else if (f === 'seuil') l._seuil = e.target.value; else l[f] = e.target.value;
 });
 $('#depLignes').addEventListener('change', e => {
   const f = e.target.dataset.f; if (f !== 'type' && f !== 'produit') return;
@@ -939,6 +1026,12 @@ function lignesDepuisEditeur(code) {
       if (o.type === 'cuve') o.capacite = c === null || Number.isNaN(c) ? null : c; else if (c) o.capacite = c;
     }
     if (o.type === 'cuve') { const r = String(l.cuve || '').trim(); if (r) o.cuve = r; if (l.note) o.note = l.note; }
+    if (o.type === 'cuve' || o.type === 'jumelles') {
+      const sv = C.lireNombre(String(l._seuil ?? '').trim()), capM3 = o.type === 'jumelles' ? (o.capacites || []).reduce((a, b) => a + b, 0) : o.capacite;
+      if (Number.isNaN(sv) || (sv !== null && sv <= 0)) erreurs.push(`Ligne ${n} : seuil bas invalide`);
+      else if (sv !== null && capM3 && sv >= capM3) erreurs.push(`Ligne ${n} : le seuil bas doit rester sous la capacité (${capM3} m³)`);
+      else if (sv !== null) o.seuil = sv;
+    }
     if (o.type === 'divers') { o.libelle = String(l.libelle || '').trim(); if (!o.libelle) erreurs.push(`Ligne ${n} : indiquez le libellé`); if (l.prix) o.prix = true; }
     const a = o.type === 'camion' ? '' : A.numCuve(l.alx); if (a) o.alx = a;
     return o;
@@ -1081,7 +1174,7 @@ async function chargerTout() {
     sb.from('rs_fiches').select('*').order('ordre'),
     sb.from('rs_releves').select('*').order('date_stock', { ascending: false }).limit(5000),
     sb.from('rs_journal').select('*').order('le', { ascending: false }).limit(500),
-    sb.from('rs_parametres').select('valeur').eq('cle', 'frequence').maybeSingle()
+    sb.from('rs_parametres').select('cle,valeur')
   ]);
   if (f.error || r.error) throw f.error || r.error;
   // « actif » absent (script 27 pas encore exécuté) : tous les dépôts sont actifs.
@@ -1090,7 +1183,10 @@ async function chargerTout() {
   S.fiches = S.depots.filter(x => x.actif);
   S.releves = r.data || []; S.journal = j.data || []; trier();
   // Table absente (SQL 22 pas encore exécuté) ou valeur inconnue : rythme mensuel.
-  S.frequence = !q.error && q.data && FREQUENCES[q.data.valeur] ? q.data.valeur : 'mensuel';
+  const par = Object.fromEntries((!q.error && Array.isArray(q.data) ? q.data : []).map(x => [x.cle, x.valeur]));
+  S.frequence = FREQUENCES[par.frequence] ? par.frequence : 'mensuel';
+  // Réglages de la décision « où livrer le prochain camion » (SQL 30) ; valeurs de départ sinon.
+  S.reappro = { volume: +par.volume_camion > 0 ? +par.volume_camion : 30, seuilPct: +par.seuil_defaut > 0 ? +par.seuil_defaut : 20, sql30: 'volume_camion' in par };
   caleFrequence();
   if (!fiche(S.depot) && S.fiches.length) S.depot = S.fiches[0].code;
 }

@@ -186,7 +186,50 @@
     });
   }
 
-  const API = { PRODUITS, ORDRE_PRODUITS, PRODUITS_CAMION, DIVERS, FICHES, fiche, capaciteLitres, sections, aPrix, normaliser, libelleLigne, totaux, remplissage, lireNombre, litres, litresArrondis, m3, euros, dateFr };
+  /* Décision de clôture « où livrer le prochain camion » (05/12/2026).
+     Pour chaque cuve des dépôts actifs, au dernier relevé du dépôt :
+       creux = capacité − stock ; camions = nombre de camions complets que la cuve peut recevoir ;
+       seuil = seuil propre de la ligne (m³) ou, à défaut, seuilPct % de la capacité.
+     Statut : 'seuil' (stock au seuil ou dessous : à livrer en priorité), 'camion' (peut recevoir au moins
+     un camion complet), 'plein' (moins d'un camion de place), 'inconnu' (pas de mesure ou capacité inconnue).
+     releveDe(code) renvoie le dernier relevé du dépôt (ou null). */
+  const RANG_STATUT = { seuil: 0, camion: 1, plein: 2, inconnu: 3 };
+  function reappro(fiches, releveDe, { volume = 30, seuilPct = 20 } = {}) {
+    const volL = volume * 1000, rows = [];
+    fiches.forEach(f => {
+      const r = releveDe(f.code);
+      f.lignes.filter(l => l.type === 'cuve' || l.type === 'jumelles').forEach(l => {
+        const cap = capaciteLitres(l), v = r && r.valeurs && r.valeurs[l.id];
+        const litres = v && typeof v.litres === 'number' ? v.litres : null;
+        const seuilPropre = typeof l.seuil === 'number' && l.seuil > 0;
+        const seuil = seuilPropre ? l.seuil * 1000 : cap ? cap * seuilPct / 100 : null;
+        const row = { fiche: f, ligne: l, releve: r || null, litres, capacite: cap, seuil, seuilPropre,
+                      creux: null, camions: 0, taux: null, statut: 'inconnu' };
+        if (litres !== null && cap) {
+          row.creux = Math.max(0, cap - litres);
+          row.camions = volL > 0 ? Math.floor(row.creux / volL + 1e-9) : 0;
+          row.taux = litres / cap;
+          row.statut = seuil !== null && litres <= seuil ? 'seuil' : row.camions >= 1 ? 'camion' : 'plein';
+        }
+        rows.push(row);
+      });
+    });
+    return rows.sort((a, b) => RANG_STATUT[a.statut] - RANG_STATUT[b.statut]
+      || (a.statut === 'seuil' ? a.taux - b.taux : 0)
+      || (b.creux || 0) - (a.creux || 0));
+  }
+  /* Synthèse par produit : nombre de cuves sous le seuil, creux total, camions complets possibles */
+  function syntheseReappro(rows) {
+    const out = {};
+    rows.forEach(x => {
+      const p = x.ligne.produit, o = out[p] = out[p] || { produit: p, sousSeuil: 0, creux: 0, camions: 0, cuves: 0 };
+      o.cuves++; if (x.statut === 'seuil') o.sousSeuil++;
+      o.creux += x.creux || 0; o.camions += x.camions;
+    });
+    return ORDRE_PRODUITS.filter(p => out[p]).map(p => out[p]);
+  }
+
+  const API = { reappro, syntheseReappro, PRODUITS, ORDRE_PRODUITS, PRODUITS_CAMION, DIVERS, FICHES, fiche, capaciteLitres, sections, aPrix, normaliser, libelleLigne, totaux, remplissage, lireNombre, litres, litresArrondis, m3, euros, dateFr };
   if (typeof module === 'object' && module.exports) module.exports = API;
   else racine.RS_CONFIG = API;
 })(typeof window !== 'undefined' ? window : globalThis);
