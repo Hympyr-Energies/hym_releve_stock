@@ -199,3 +199,39 @@ test('le SQL 34 crée la liste des 28 camions et la réserve aux administrateurs
   }
   assert.ok(sql.includes("'camion_ajoute', 'camion_modifie', 'camion_supprime'"));
 });
+
+test('clôture mensuelle : un relevé du 26 au 5 compte pour le mois qui se clôt', () => {
+  const k = C.moisCloture('2026-11-30');
+  assert.equal(C.libelleMois(k), 'novembre 2026');
+  assert.equal(C.moisCloture('2026-12-05'), k, 'le 5 du mois suivant compte encore');
+  assert.equal(C.moisCloture('2026-12-06'), k + 1);
+  assert.equal(C.libelleMois(C.moisCloture('2027-01-03')), 'décembre 2026', 'passage d\'année');
+});
+
+test('stock de clôture : dernier relevé du mois par dépôt, dépôts manquants signalés', () => {
+  const fiches = [{ code: 1, nom: 'A' }, { code: 2, nom: 'B' }];
+  const rel = [
+    { depot_code: 1, date_stock: '2026-11-28', totaux: { FOD: 1000, GNR: 0 } },
+    { depot_code: 1, date_stock: '2026-12-02', totaux: { FOD: 800, GNR: 500 } },
+    { depot_code: 2, date_stock: '2026-10-31', totaux: { FOD: 300 } },
+  ];
+  const nov = C.cloture(fiches, rel, C.moisCloture('2026-11-30'));
+  assert.equal(nov.lignes[0].releve.date_stock, '2026-12-02', 'le plus récent des relevés du mois');
+  assert.deepEqual(nov.totaux, { FOD: 800, GNR: 500 });
+  assert.equal(nov.total, 1300);
+  assert.equal(nov.complet, false);
+  assert.deepEqual(nov.manquants.map(f => f.nom), ['B']);
+  assert.ok(C.cloture(fiches, rel, C.moisCloture('2026-10-31')).lignes[1].releve);
+  assert.deepEqual(C.moisDisponibles(rel), [C.moisCloture('2026-11-30'), C.moisCloture('2026-10-31')]);
+});
+
+test('consommation interne valorisée et export CSV pour Excel', () => {
+  const r = { lignes: [{ id: 'c1', type: 'divers' }, { id: 'k1', type: 'cuve' }],
+    valeurs: { c1: { litres: 120.5, prix: 1.2345 }, k1: { litres: 9000 } } };
+  const rows = C.consoValorisee([r]);
+  assert.equal(rows.length, 1, 'les cuves ne sont pas des consommations');
+  assert.equal(rows[0].valeur, 148.76);
+  assert.equal(C.consoValorisee([{ lignes: r.lignes, valeurs: { c1: { litres: 10 } } }])[0].valeur, null, 'sans prix, pas de valeur');
+  const t = C.csv([['Dépôt', 'Litres'], ['Saint-Paul; "nord"', 12.5], ['', null]]);
+  assert.equal(t, '﻿Dépôt;Litres\r\n"Saint-Paul; ""nord""";12,5\r\n;\r\n');
+});
