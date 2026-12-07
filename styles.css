@@ -831,9 +831,10 @@ table.g tfoot td{border-top:2px solid var(--hair-2);height:auto;padding-top:12px
 @media (prefers-reduced-motion:reduce){.rail-i,.rail-bg,.rail-t,.rail-ic svg.i,.sh-i,.sh-ok{transition:none}}
 table.t-clot th{white-space:nowrap}
 /* Clôture : tableau compact pour tenir sans défilement sur un écran de bureau ; 1re colonne fixe sinon */
-table.t-clot th,table.t-clot td{padding-left:12px;padding-right:12px}
+table.t-clot th,table.t-clot td{padding-left:9px;padding-right:9px}
+table.t-clot th{letter-spacing:.05em}
 table.t-clot th:first-child,table.t-clot td:first-child{padding-left:20px}
-@media (max-width:1180px){table.t-clot th:first-child,table.t-clot td:first-child{position:sticky;left:0;z-index:1;background:color-mix(in srgb,var(--bg) 82%,#fff);box-shadow:1px 0 0 var(--hair)}
+@media (max-width:1240px){table.t-clot th:first-child,table.t-clot td:first-child{position:sticky;left:0;z-index:1;background:color-mix(in srgb,var(--bg) 82%,#fff);box-shadow:1px 0 0 var(--hair)}
   html[data-theme="dark"] table.t-clot th:first-child,html[data-theme="dark"] table.t-clot td:first-child{background:color-mix(in srgb,var(--bg) 92%,#fff)}}
 table.t-clot th:last-child,table.t-clot td:last-child{padding-right:20px}
 .u-wrap .in.prix-m3{padding-right:60px}
@@ -866,3 +867,40 @@ table.t-clot th:last-child,table.t-clot td:last-child{padding-right:20px}
 .dep-lnote{margin:18px 0 4px}
 .dep-lnote > div{display:flex;flex-direction:column;align-items:flex-start}
 @media (max-width:560px){.lg-g{grid-template-columns:minmax(0,1fr)}.lg-act .sp{display:none}.lg-act .btn{flex:1 1 auto}#lgSuppr{flex-basis:100%;order:3}}
+/* Barre latérale : gouttière = largeur du titre le plus long ; le fond déployé ne recouvre jamais le contenu */
+@media (min-width:861px){.dash{column-gap:calc(var(--rail-x,100px) + 24px)}}
+/* ---------- Remplissage : un volet dépliable par dépôt ---------- */
+.remp:has(.remp-acc){gap:10px}
+.remp-acc{border-radius:18px;background:var(--tile);border:1px solid var(--hair);transition:background .3s var(--ease),border-color .3s var(--ease),box-shadow .3s var(--ease)}
+.remp-acc.on{background:var(--tile-hover);border-color:var(--hair-2);box-shadow:var(--shadow)}
+.remp-h{width:100%;display:grid;grid-template-columns:32px minmax(0,1fr) auto minmax(140px,220px);align-items:center;gap:14px;padding:14px 18px;border:0;background:none;
+  font:inherit;color:var(--text);text-align:left;cursor:pointer;border-radius:inherit}
+.remp-h:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.remp-ch{width:32px;height:32px;border-radius:10px;display:grid;place-items:center;background:color-mix(in srgb,var(--accent) 14%,transparent);color:var(--link);transition:transform .45s var(--ease),background .3s var(--ease)}
+.remp-ch .i{width:16px;height:16px}
+.remp-acc.on .remp-ch{transform:rotate(180deg);background:var(--primary);color:var(--on-primary)}
+@media (hover:hover){.remp-h:hover .remp-ch{background:color-mix(in srgb,var(--accent) 26%,transparent)}.remp-acc.on .remp-h:hover .remp-ch{background:var(--primary)}}
+.remp-n{display:flex;flex-direction:column;gap:2px;min-width:0}
+.remp-n b{font-size:15px;color:var(--head);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.remp-n .s{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.remp-chip{font-size:12px;font-weight:600;padding:4px 10px;border-radius:99px;white-space:nowrap}
+.remp-chip.bas{color:var(--err);background:color-mix(in srgb,var(--err) 12%,transparent)}
+.remp-chip.ok{color:var(--ok);background:color-mix(in srgb,var(--ok) 12%,transparent)}
+.remp-m{display:grid;grid-template-columns:minmax(0,1fr) 48px;align-items:center;gap:10px}
+.remp-m b{text-align:right;color:var(--head);font-variant-numeric:tabular-nums}
+.remp-m .jb{height:8px}
+.remp-b{display:grid;grid-template-rows:0fr;transition:grid-template-rows .5s var(--ease)}
+.remp-acc.on .remp-b{grid-template-rows:1fr}
+.remp-bi{overflow:hidden;min-height:0}
+.remp-bi > .remp-g{padding:4px 18px 18px 64px;opacity:0;transform:translateY(-6px);transition:opacity .3s var(--ease),transform .45s var(--ease)}
+.remp-acc.on .remp-bi > .remp-g{opacity:1;transform:none;transition-delay:.08s}
+.remp-g{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:16px 32px}
+@media (max-width:640px){
+  .remp-h{grid-template-columns:32px minmax(0,1fr);row-gap:10px;padding:12px 14px}
+  .remp-n b,.remp-n .s{white-space:normal}
+  .remp-chip{grid-column:2;justify-self:start}
+  .remp-m{grid-column:1/-1}
+  .remp-bi > .remp-g{padding:2px 14px 16px}
+  .remp-g{grid-template-columns:minmax(0,1fr)}
+}
+@media (prefers-reduced-motion:reduce){.remp-b,.remp-bi > .remp-g,.remp-ch{transition:none}}
