@@ -258,9 +258,18 @@
           const pr = C.PRODUITS[p], x = xs + i * (ws + GAP);
           box(x, y, ws, h, 2.6, teinte(pr.couleur, .09), [K.filet, .25]);
           fill(pr.couleur); doc.roundedRect(x + 1.3, y + 1.6, 1.1, h - 3.2, .55, .55, 'F');
-          font('bold', 6.6, estClair(pr.couleur) ? '#6B5300' : pr.couleur); doc.text(pr.court, x + 4, y + 1.3 + 6.6 * .3528);
-          font('semibold', 6.6, K.clair); doc.text('litres', x + ws - 3, y + h - 1.4, { align: 'right' });
-          if (typeof v[p] === 'number') { const t = C.litres(v[p]), s = tient(t, ws - 14, 10.5, 6, "bold"); font("bold", s, K.deep); doc.text(t, x + 4, y + h - 1.6); }
+          // Zone de texte de la case : de x + 4 (après la barre de couleur) à x + ws - 1.5. Rien ne doit en sortir ni se superposer.
+          const lw = ws - 5.5;
+          const sl = tient(pr.court, lw, 6.6, 4, 'bold'); font('bold', sl, estClair(pr.couleur) ? '#6B5300' : pr.couleur);
+          const yLib = y + 1.3 + sl * .3528; doc.text(pr.court, x + 4, yLib);
+          if (typeof v[p] === 'number') {
+            // Valeur saisie : elle remplace le mot « litres » (jamais les deux sur la même ligne) ; unité « L » collée si elle tient.
+            // Taille plafonnée par la hauteur libre sous le libellé, puis réduite pour tenir dans la largeur.
+            const libre = (y + h - 1.6) - yLib - .8, sMax = Math.max(4, Math.min(10.5, libre / (.3528 * .72)));
+            let t = C.litres(v[p]) + ' L', s = tient(t, lw, sMax, 4, 'bold');
+            if (tw(t) > lw) { t = C.litres(v[p]); s = tient(t, lw, sMax, 4, 'bold'); }
+            font('bold', s, K.deep); doc.text(t, x + 4, y + h - 1.6);
+          } else { font('semibold', Math.min(6.6, tient('litres', lw, 6.6, 4, 'semibold')), K.clair); doc.text('litres', x + ws - 1.5, y + h - 1.4, { align: 'right' }); }
         });
         return;
       }
