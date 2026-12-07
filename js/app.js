@@ -478,7 +478,7 @@ function series() {
     // Tous dépôts, par produit : à chaque date de relevé, somme des derniers relevés connus de chaque dépôt
     const dates = [...new Set(S.releves.filter(dansFen).map(r => r.date_stock))].sort();
     const points = dates.map(d => { const tot = {}, dep = []; S.fiches.forEach(f => { const r = relevesDe(f.code).find(x => x.date_stock <= d); if (r) { dep.push(f.court); Object.entries(r.totaux || {}).forEach(([p, n]) => tot[p] = (tot[p] || 0) + +n); } }); return { d, tot, dep }; });
-    return C.ORDRE_PRODUITS.filter(p => points.some(x => x.tot[p])).map(p => ({ label: C.PRODUITS[p].nom, couleur: C.PRODUITS[p].couleur, tirets: p === 'GNRXTL',
+    return C.ORDRE_PRODUITS.filter(p => points.some(x => x.tot[p])).map(p => ({ label: C.PRODUITS[p].nom, couleur: C.PRODUITS[p].couleur, tirets: p === 'GNRXTL' || p === 'GOXTL',
       pts: points.map(x => ({ t: ms(x.d), y: x.tot[p] || 0, note: `${x.dep.length} dépôt${x.dep.length > 1 ? 's' : ''} : ${x.dep.join(', ')}` })) }));
   }
   const rs = relevesDe(S.d.depot).filter(dansFen).reverse();
@@ -487,7 +487,7 @@ function series() {
     return f.lignes.filter(l => l.type === 'cuve' || l.type === 'jumelles').map((l, i) => ({ label: `${nomLigne(l)}${l.cuve ? ' · ' + l.cuve : ''}`, couleur: C.PRODUITS[l.produit].couleur, tirets: i % 2 === 1,
       pts: rs.filter(r => r.valeurs[l.id] && typeof r.valeurs[l.id].litres === 'number').map(r => ({ t: ms(r.date_stock), y: r.valeurs[l.id].litres, r })) })).filter(s => s.pts.length);
   }
-  return C.ORDRE_PRODUITS.filter(p => rs.some(r => (r.totaux || {})[p])).map(p => ({ label: C.PRODUITS[p].nom, couleur: C.PRODUITS[p].couleur, tirets: p === 'GNRXTL',
+  return C.ORDRE_PRODUITS.filter(p => rs.some(r => (r.totaux || {})[p])).map(p => ({ label: C.PRODUITS[p].nom, couleur: C.PRODUITS[p].couleur, tirets: p === 'GNRXTL' || p === 'GOXTL',
     pts: rs.map(r => ({ t: ms(r.date_stock), y: +(r.totaux || {})[p] || 0, r })) }));
 }
 function renderEvo() {

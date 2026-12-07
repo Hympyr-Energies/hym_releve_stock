@@ -86,7 +86,7 @@ begin
     o := jsonb_build_object('id', v_id, 'section', v_sec, 'type', v_type);
 
     if v_type in ('cuve', 'jumelles') then
-      if coalesce(l ->> 'produit', '') not in ('FOD', 'FOD4S', 'GO', 'GOEFF', 'HVO', 'GNR', 'GNRXTL') then
+      if coalesce(l ->> 'produit', '') not in ('FOD', 'FOD4S', 'GO', 'GOXTL', 'GOEFF', 'HVO', 'GNR', 'GNRXTL') then
         raise exception 'Ligne % : produit inconnu.', i using errcode = '22023';
       end if;
       o := o || jsonb_build_object('produit', l ->> 'produit');
