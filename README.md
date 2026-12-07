@@ -23,7 +23,7 @@ Consigne de Quentin (05/12/2026) : chaque bloc répond à une décision. Le tabl
 | Direction | Dépôts | Tous les dépôts ont-ils fait leur relevé ? | Direction, début de mois : fraîcheur, remplissage, stock par produit |
 | Direction | Tendances | Comment évoluent nos stocks ? | Direction, achats : courbe sur 3 mois à tout l'historique, écarts d'un relevé à l'autre |
 | Comptabilité | Clôture | Quel stock retenir à la clôture du mois ? | Comptabilité, clôture mensuelle : stock par dépôt et par produit (cuves et camions), variation sur le mois précédent, alerte si un dépôt n'a pas de relevé, export CSV pour Excel |
-| Comptabilité | Conso interne | Combien coûte la consommation interne ? | Comptabilité : litres × prix moyen (€/L) des lignes « consommation interne et divers », par période et par dépôt, export CSV |
+| Comptabilité | Conso interne | Combien coûte la consommation interne ? | Comptabilité : litres × prix moyen au litre des lignes « consommation interne et divers », par période et par dépôt, export CSV |
 
 - Un relevé fait du 26 au 5 du mois suivant compte pour la clôture du mois (le plus récent s'il y en a plusieurs).
 - Les réglages du camion complet et du seuil bas (SQL 30) ne sont plus modifiables dans l'outil (consigne du 07/12/2026) : les valeurs en base restent appliquées (30 m³ et 20 % par défaut). Le seuil propre à une cuve se règle toujours dans l'onglet Dépôts.
@@ -42,7 +42,7 @@ Bouton « Importer l'export ALX » de l'onglet Relevé (rôles saisie et admin).
 - Un seul relevé par dépôt et par date. Pas de date dans le futur.
 - Rythme de relevé réglable par un administrateur (onglet Données, État des dépôts) : **mensuel** (par défaut, fin de mois) ou **hebdomadaire**. Il est enregistré dans `rs_parametres` (SQL 22) et tracé dans l'historique. Il fixe la pastille de fraîcheur (mensuel : un relevé du 26 au 5 du mois suivant compte pour la clôture du mois, orange avec un mois de retard, rouge au-delà ; hebdomadaire : vert jusqu'à 7 jours, orange jusqu'à 14), les périodes proposées et l'objectif annuel des archives (12 ou 52 relevés par dépôt).
 - Litres : nombre positif, 2 décimales au plus, jamais au-delà de la capacité de la cuve. Les 2 cuves GNR de 60 m³ de Saint-Sulpice, reliées à une jauge commune, se relèvent en un seul total (120 m³ au plus).
-- Prix moyen : 4 décimales au plus. Immatriculation en majuscules.
+- Prix moyen : saisi en €/m³ (4 décimales au plus), toujours restitué en €/L avec 3 décimales (1 765,00 €/m³ = 1,765 €/L), dans les données, les archives, l'historique et la fiche PDF remplie. La valeur de la consommation = litres × prix au litre affiché. Immatriculation en majuscules.
 - Chaque relevé conserve une copie des lignes de la fiche du jour : si une fiche change plus tard (cuve ajoutée, capacité corrigée), les anciens relevés et leurs PDF restent identiques.
 - Les totaux par produit additionnent cuves et camions ; les lignes « consommation interne et divers » sont à part.
 - Le contrôle qui fait foi est celui de la base (`rs_normaliser`). `js/config.js` sert au contrôle en direct ; les deux appliquent les mêmes règles.

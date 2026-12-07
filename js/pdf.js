@@ -297,7 +297,7 @@
       }
       if (jauge) caseSaisie(jauge.x, y, jauge.w, h, { valeur: v.jauge, note: l.note });
       caseSaisie(cols.lit.x, y, cols.lit.w, h, { unite: 'litres', valeur: C.litres(v.litres) });
-      if (prix) { if (l.prix) caseSaisie(prix.x, y, prix.w, h, { unite: '€', valeur: C.euros(v.prix) }); else hachures(prix.x, y, prix.w, h); }
+      if (prix) { if (l.prix) caseSaisie(prix.x, y, prix.w, h, typeof v.prix === 'number' ? { unite: '€/L', valeur: C.eurosL(C.prixLitre(v.prix)) } : { unite: '€/m³' }); else hachures(prix.x, y, prix.w, h); }
       caseObs(cols.obs.x, y, cols.obs.w, h, v.obs);
     }
 

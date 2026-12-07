@@ -836,3 +836,4 @@ table.t-clot th:first-child,table.t-clot td:first-child{padding-left:20px}
 @media (max-width:1180px){table.t-clot th:first-child,table.t-clot td:first-child{position:sticky;left:0;z-index:1;background:color-mix(in srgb,var(--bg) 82%,#fff);box-shadow:1px 0 0 var(--hair)}
   html[data-theme="dark"] table.t-clot th:first-child,html[data-theme="dark"] table.t-clot td:first-child{background:color-mix(in srgb,var(--bg) 92%,#fff)}}
 table.t-clot th:last-child,table.t-clot td:last-child{padding-right:20px}
+.u-wrap .in.prix-m3{padding-right:60px}
