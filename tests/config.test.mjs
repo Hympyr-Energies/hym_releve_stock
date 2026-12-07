@@ -93,7 +93,7 @@ test('le SQL 28 contrôle et totalise le GNR XTL des camions', () => {
 });
 
 test('camions : colonne GO XTL saisie, contrôlée et totalisée', () => {
-  assert.deepEqual(C.PRODUITS_CAMION, ['FOD', 'GO', 'GOXTL', 'GNR', 'GNRXTL']);
+  assert.ok(C.PRODUITS_CAMION.includes('GOXTL'));
   assert.equal(C.PRODUITS.GOXTL.court, 'GO XTL');
   assert.ok(C.ORDRE_PRODUITS.includes('GOXTL'));
   const cam = sulpice.lignes.find(l => l.type === 'camion');
@@ -105,12 +105,30 @@ test('camions : colonne GO XTL saisie, contrôlée et totalisée', () => {
   assert.match(C.normaliser(sulpice.lignes, { [cam.id]: { GOXTL: 'abc' } }).erreurs[0].message, /GO XTL : nombre attendu/);
 });
 
-test('le SQL 31 et l’installation (SQL 20) contrôlent et totalisent le GO XTL des camions', () => {
-  for (const f of ['31_releve_camion_go_xtl.sql', '20_releve_stock.sql']) {
+test('le SQL 31 reconnaît le GO XTL des camions', () => {
+  const sql = readFileSync(new URL('../supabase/sql/31_releve_camion_go_xtl.sql', import.meta.url), 'utf8');
+  assert.ok(sql.includes("unnest(array['FOD', 'GO', 'GOXTL', 'GNR', 'GNRXTL'])"));
+  assert.ok(sql.includes("when 'GOXTL' then 'Gazole XTL'"));
+});
+
+test('camions : colonne Fioul 4S saisie, contrôlée et totalisée', () => {
+  assert.deepEqual(C.PRODUITS_CAMION, ['FOD', 'FOD4S', 'GO', 'GOXTL', 'GNR', 'GNRXTL']);
+  assert.equal(C.PRODUITS.FOD4S.court, 'Fioul 4S');
+  const cam = sulpice.lignes.find(l => l.type === 'camion');
+  const R = C.normaliser(sulpice.lignes, { [cam.id]: { FOD4S: '1 800', FOD: '200' } });
+  assert.deepEqual(R.valeurs[cam.id], { FOD: 200, FOD4S: 1800 });
+  const T = C.totaux(sulpice.lignes, R.valeurs);
+  assert.equal(T.FOD4S, 1800);
+  assert.equal(T.FOD, 200);
+  assert.match(C.normaliser(sulpice.lignes, { [cam.id]: { FOD4S: 'abc' } }).erreurs[0].message, /Fioul 4S : nombre attendu/);
+});
+
+test('le SQL 32 et l’installation (SQL 20) contrôlent et totalisent les 6 produits des camions', () => {
+  for (const f of ['32_releve_camion_fioul_4s.sql', '20_releve_stock.sql']) {
     const sql = readFileSync(new URL('../supabase/sql/' + f, import.meta.url), 'utf8');
-    assert.ok(sql.includes("array['FOD', 'GO', 'GOXTL', 'GNR', 'GNRXTL']"), f);
-    assert.ok(sql.includes("unnest(array['FOD', 'GO', 'GOXTL', 'GNR', 'GNRXTL'])"), f);
-    assert.ok(sql.includes("when 'GOXTL' then 'Gazole XTL'"), f);
+    assert.ok(sql.includes("array['FOD', 'FOD4S', 'GO', 'GOXTL', 'GNR', 'GNRXTL']"), f);
+    assert.ok(sql.includes("unnest(array['FOD', 'FOD4S', 'GO', 'GOXTL', 'GNR', 'GNRXTL'])"), f);
+    assert.ok(sql.includes("when 'FOD4S' then 'Fioul 4S'"), f);
   }
 });
 
