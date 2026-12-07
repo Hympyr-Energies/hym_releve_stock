@@ -112,7 +112,7 @@ test('le SQL 31 reconnaît le GO XTL des camions', () => {
 });
 
 test('camions : colonne Fioul 4S saisie, contrôlée et totalisée', () => {
-  assert.deepEqual(C.PRODUITS_CAMION, ['FOD', 'FOD4S', 'GO', 'GOXTL', 'GNR', 'GNRXTL']);
+  assert.ok(C.PRODUITS_CAMION.includes('FOD4S'));
   assert.equal(C.PRODUITS.FOD4S.court, 'Fioul 4S');
   const cam = sulpice.lignes.find(l => l.type === 'camion');
   const R = C.normaliser(sulpice.lignes, { [cam.id]: { FOD4S: '1 800', FOD: '200' } });
@@ -123,12 +123,34 @@ test('camions : colonne Fioul 4S saisie, contrôlée et totalisée', () => {
   assert.match(C.normaliser(sulpice.lignes, { [cam.id]: { FOD4S: 'abc' } }).erreurs[0].message, /Fioul 4S : nombre attendu/);
 });
 
-test('le SQL 32 et l’installation (SQL 20) contrôlent et totalisent les 6 produits des camions', () => {
-  for (const f of ['32_releve_camion_fioul_4s.sql', '20_releve_stock.sql']) {
+test('le SQL 32 reconnaît le Fioul 4S des camions', () => {
+  const sql = readFileSync(new URL('../supabase/sql/32_releve_camion_fioul_4s.sql', import.meta.url), 'utf8');
+  assert.ok(sql.includes("unnest(array['FOD', 'FOD4S', 'GO', 'GOXTL', 'GNR', 'GNRXTL'])"));
+  assert.ok(sql.includes("when 'FOD4S' then 'Fioul 4S'"));
+});
+
+test('camions : colonne AdBlue saisie, contrôlée et totalisée, bleu distinct du Fioul 4S', () => {
+  assert.deepEqual(C.PRODUITS_CAMION, ['FOD', 'FOD4S', 'GO', 'GOXTL', 'GNR', 'GNRXTL', 'ADBLUE']);
+  assert.ok(C.ORDRE_PRODUITS.includes('ADBLUE'));
+  assert.equal(C.PRODUITS.ADBLUE.court, 'AdBlue');
+  assert.notEqual(C.PRODUITS.ADBLUE.couleur, C.PRODUITS.FOD4S.couleur);
+  const cam = sulpice.lignes.find(l => l.type === 'camion');
+  const R = C.normaliser(sulpice.lignes, { [cam.id]: { ADBLUE: '900', GO: '100' } });
+  assert.deepEqual(R.valeurs[cam.id], { GO: 100, ADBLUE: 900 });
+  assert.equal(C.totaux(sulpice.lignes, R.valeurs).ADBLUE, 900);
+  assert.match(C.normaliser(sulpice.lignes, { [cam.id]: { ADBLUE: 'abc' } }).erreurs[0].message, /AdBlue : nombre attendu/);
+});
+
+test('le SQL 33 et l’installation (SQL 20, 27, 30) reconnaissent l’AdBlue', () => {
+  for (const f of ['33_releve_adblue.sql', '20_releve_stock.sql']) {
     const sql = readFileSync(new URL('../supabase/sql/' + f, import.meta.url), 'utf8');
-    assert.ok(sql.includes("array['FOD', 'FOD4S', 'GO', 'GOXTL', 'GNR', 'GNRXTL']"), f);
-    assert.ok(sql.includes("unnest(array['FOD', 'FOD4S', 'GO', 'GOXTL', 'GNR', 'GNRXTL'])"), f);
-    assert.ok(sql.includes("when 'FOD4S' then 'Fioul 4S'"), f);
+    assert.ok(sql.includes("array['FOD', 'FOD4S', 'GO', 'GOXTL', 'GNR', 'GNRXTL', 'ADBLUE']"), f);
+    assert.ok(sql.includes("unnest(array['FOD', 'FOD4S', 'GO', 'GOXTL', 'GNR', 'GNRXTL', 'ADBLUE'])"), f);
+    assert.ok(sql.includes("when 'ADBLUE' then 'AdBlue'"), f);
+  }
+  for (const f of ['33_releve_adblue.sql', '27_releve_depots_alx.sql', '30_releve_reappro.sql']) {
+    const sql = readFileSync(new URL('../supabase/sql/' + f, import.meta.url), 'utf8');
+    assert.ok(sql.includes("'GNR', 'GNRXTL', 'ADBLUE') then"), f);
   }
 });
 

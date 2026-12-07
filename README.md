@@ -7,7 +7,7 @@ Adresse : https://hympyr-energies.github.io/hym_releve_stock/ · accès par le p
 
 | Onglet | Contenu |
 | --- | --- |
-| Relevé | Choix du dépôt et de la date, puis une ligne par cuve, comme sur la fiche papier : stock restant en litres, contrôle en direct de la capacité, taux de remplissage, écart avec le relevé précédent, jauge (Saint-Paul), prix moyen des consommations internes, camions (immatriculation et litres fioul, fioul 4S, gasoil, GO XTL, GNR, GNR XTL), observation. Brouillon conservé sur l'appareil tant que le relevé n'est pas enregistré. Après enregistrement : fiche PDF remplie. Fiche vierge PDF imprimable à tout moment. |
+| Relevé | Choix du dépôt et de la date, puis une ligne par cuve, comme sur la fiche papier : stock restant en litres, contrôle en direct de la capacité, taux de remplissage, écart avec le relevé précédent, jauge (Saint-Paul), prix moyen des consommations internes, camions (immatriculation et litres fioul, fioul 4S, gasoil, GO XTL, GNR, GNR XTL, AdBlue), observation. Brouillon conservé sur l'appareil tant que le relevé n'est pas enregistré. Après enregistrement : fiche PDF remplie. Fiche vierge PDF imprimable à tout moment. |
 | Données | État de chaque dépôt (dernier relevé, ancienneté, taux de remplissage, stock par produit). Courbe d'évolution sur 1 mois, 3 mois, 6 mois, 1 an ou tout l'historique, tous dépôts ou un dépôt, par produit, par dépôt ou par cuve. Remplissage de chaque cuve (rouge sous 15 %). Écarts d'un relevé à l'autre. Consommations internes, additif et prix moyen. |
 | Archives | Stock de chaque dépôt à une date donnée (dernier relevé fait ce jour-là ou avant). Tous les relevés, par mois, filtrables par dépôt et par année, avec consultation, PDF à l'identique, modification et suppression (administrateurs). Fiches vierges de tous les dépôts en un PDF. |
 | Dépôts | Les dépôts et leurs lignes, avec le n° de cuve ALX de chaque ligne (ou « manuel »). Un administrateur ajoute un dépôt, modifie ses lignes (type, section, produit, repère, capacité, n° de cuve ALX, ordre), le supprime s'il n'a aucun relevé ou le désactive sinon (réactivable). |
@@ -61,6 +61,7 @@ Masquer un bouton n'est pas une protection : les tables n'acceptent que la lectu
 | `js/pdf.js` | Fiches PDF A4, vierges ou remplies, une page par dépôt |
 | `js/app.js` | Session du portail, données Supabase, onglets |
 | `js/alx.js` | Lecture de l'export ALX et rapprochement avec les fiches (aucune dépendance) |
+| `supabase/sql/33_releve_adblue.sql` | Produit AdBlue : colonne des camions, cuve possible dans un dépôt, contrôle et totaux en base |
 | `supabase/sql/32_releve_camion_fioul_4s.sql` | Colonne Fioul 4S des camions : contrôle et totaux en base |
 | `supabase/sql/31_releve_camion_go_xtl.sql` | Colonne GO XTL (Gazole XTL) des camions : contrôle et totaux en base |
 | `supabase/sql/30_releve_reappro.sql` | Décision « où livrer le prochain camion » : volume d'un camion, seuil par défaut, seuil par cuve |

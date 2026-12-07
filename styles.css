@@ -442,7 +442,7 @@ select.in{appearance:none;-webkit-appearance:none;padding-right:36px;background-
 .sec-t{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;margin-bottom:16px}
 .flist{display:flex;flex-direction:column;gap:12px}
 .fl{--fl-h:52px;--fl-lab:24px;display:grid;grid-template-columns:minmax(170px,1.1fr) minmax(0,1.3fr) minmax(0,1fr) minmax(0,1fr);gap:14px 16px;align-items:start;padding:14px;border-radius:var(--r-md);background:var(--tile);border:1px solid var(--hair)}
-.fl.cam{grid-template-columns:minmax(150px,1fr) minmax(0,1fr) repeat(6,minmax(0,.7fr))}
+.fl.cam{grid-template-columns:minmax(150px,1fr) minmax(0,1fr) repeat(7,minmax(0,.65fr))}
 .fl-p{border-radius:12px;padding:7px 14px;min-height:var(--fl-h);margin-top:var(--fl-lab);display:flex;align-items:center;gap:10px;min-width:0}
 .fl-p.div{background:color-mix(in srgb,var(--accent) 14%,transparent);color:var(--head)}
 .fl-p .ico{display:grid;place-items:center;color:var(--link)}
@@ -524,7 +524,7 @@ h3.mois:first-child{margin-top:0}
 @media (max-width:1100px){
   .depots{grid-template-columns:repeat(2,minmax(0,1fr))}
   .fl{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
-  .fl.cam{grid-template-columns:repeat(6,minmax(0,1fr))}
+  .fl.cam{grid-template-columns:repeat(7,minmax(0,1fr))}
   .fl-p{grid-column:1/-1;margin-top:0;min-height:46px}
   .fl.cam .fl-f:nth-of-type(1){grid-column:1/-1}
 }
