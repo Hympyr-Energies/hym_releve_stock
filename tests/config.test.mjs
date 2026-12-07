@@ -227,10 +227,15 @@ test('stock de clôture : dernier relevé du mois par dépôt, dépôts manquant
 
 test('consommation interne valorisée et export CSV pour Excel', () => {
   const r = { lignes: [{ id: 'c1', type: 'divers' }, { id: 'k1', type: 'cuve' }],
-    valeurs: { c1: { litres: 120.5, prix: 1.2345 }, k1: { litres: 9000 } } };
+    valeurs: { c1: { litres: 120.5, prix: 1765 }, k1: { litres: 9000 } } };
   const rows = C.consoValorisee([r]);
   assert.equal(rows.length, 1, 'les cuves ne sont pas des consommations');
-  assert.equal(rows[0].valeur, 148.76);
+  assert.equal(rows[0].prixM3, 1765);
+  assert.equal(rows[0].prix, 1.765, 'prix saisi en €/m³, restitué en €/L');
+  assert.equal(rows[0].valeur, 212.68, 'litres × prix au litre');
+  assert.equal(C.eurosL(C.prixLitre(1765)), '1,765');
+  assert.equal(C.eurosL(C.prixLitre(1895.4567)), '1,895', 'toujours 3 décimales');
+  assert.equal(C.eurosL(C.prixLitre(1800)), '1,800');
   assert.equal(C.consoValorisee([{ lignes: r.lignes, valeurs: { c1: { litres: 10 } } }])[0].valeur, null, 'sans prix, pas de valeur');
   const t = C.csv([['Dépôt', 'Litres'], ['Saint-Paul; "nord"', 12.5], ['', null]]);
   assert.equal(t, '﻿Dépôt;Litres\r\n"Saint-Paul; ""nord""";12,5\r\n;\r\n');

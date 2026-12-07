@@ -280,7 +280,7 @@ function ligneForm(l, { jauge, prix, lecture }) {
     <label class="fl-f lit">${l.type === 'jumelles' ? `Total des ${l.capacites.length} cuves` : 'Stock restant'}<span class="u-wrap">${inp('litres', cap ? `max ${C.litres(cap)}` : 'litres', 'num big', 'Stock restant en litres')}<em>L</em></span>
       ${cap ? `<span class="jb"><i data-jb="${l.id}"></i></span>` : ''}<span class="fl-info" data-info="${l.id}"></span>${S.alx[l.id] && !S.edit ? `<span class="chip alx" data-alx="${l.id}" title="Valeur reprise du « Stock mesuré » de l'export ALX">${ic('upload')}Export ALX · cuve ${esc(S.alx[l.id].cuve)}</span>` : ''}</label>
     ${jauge && !divers ? `<label class="fl-f">Relevé jauge${inp('jauge', l.note || 'Valeur lue', '', 'Relevé jauge')}</label>` : ''}
-    ${prix ? (l.prix ? `<label class="fl-f">Prix moyen<span class="u-wrap">${inp('prix', '0,0000', 'num', 'Prix moyen en euros')}<em>€</em></span></label>` : '<span class="fl-f vide" aria-hidden="true"></span>') : ''}
+    ${prix ? (l.prix ? `<label class="fl-f">Prix moyen<span class="u-wrap">${inp('prix', '0,00', 'num prix-m3', 'Prix moyen en euros par mètre cube')}<em>€/m³</em></span></label>` : '<span class="fl-f vide" aria-hidden="true"></span>') : ''}
     <label class="fl-f obs">Observation${inp('obs', 'Facultatif', '', 'Observation')}</label>
     <div class="fl-err" data-err="${l.id}"></div></div>`;
 }
@@ -722,20 +722,20 @@ function consoRows() {
 }
 function renderConsoCorps() {
   const rows = consoRows(), per = (PERIODES.find(p => p[0] === S.d.periode) || [])[1], f = S.d.depot === 'tous' ? null : fiche(S.d.depot);
-  $('#dConsoSous').textContent = `${f ? f.nom : 'Tous les dépôts'} · ${per === 'Tout' ? 'tout l\'historique' : 'sur ' + per}. Valeur = litres × prix moyen (€/L), quand les deux sont notés sur la fiche.`;
+  $('#dConsoSous').textContent = `${f ? f.nom : 'Tous les dépôts'} · ${per === 'Tout' ? 'tout l\'historique' : 'sur ' + per}. Valeur = litres × prix moyen au litre (saisi en €/m³ sur la fiche, divisé par 1 000), quand les deux sont notés.`;
   const val = rows.filter(x => x.valeur !== null), lit = val.reduce((a, x) => a + x.litres, 0), eur = val.reduce((a, x) => a + x.valeur, 0);
   $('#dConsoKpi').innerHTML = kpi('Valeur de la consommation interne', val.length ? `${C.euros(Math.round(eur * 100) / 100)} €` : '—', `${val.length} relevé${val.length > 1 ? 's' : ''} avec prix moyen`)
     + kpi('Litres valorisés', val.length ? `${C.litresArrondis(lit)} L` : '—', 'lignes avec prix moyen')
-    + kpi('Prix moyen pondéré', lit ? `${C.euros(Math.round(eur / lit * 10000) / 10000)} €/L` : '—', 'valeur ÷ litres');
+    + kpi('Prix moyen pondéré', lit ? `${C.eurosL(eur / lit)} €/L` : '—', 'valeur ÷ litres');
   $('#dConso').innerHTML = rows.length ? `<table class="g t-conso"><thead><tr><th>Date</th><th>Dépôt</th><th>Ligne</th><th class="r">Litres</th><th class="r">Prix moyen</th><th class="r">Valeur</th></tr></thead><tbody>
-    ${rows.slice(0, 300).map(x => `<tr><td>${C.dateFr(x.releve.date_stock)}</td><td>${esc((fiche(x.releve.depot_code) || {}).court || x.releve.depot_code)}</td><td>${esc(x.ligne.libelle)}</td><td class="r num">${x.litres === null ? '' : C.litres(x.litres)}</td><td class="r num">${x.prix === null ? '' : C.euros(x.prix) + ' €'}</td><td class="r num">${x.valeur === null ? '<span class="s">—</span>' : '<b>' + C.euros(x.valeur) + ' €</b>'}</td></tr>`).join('')}</tbody>
-    ${val.length ? `<tfoot><tr><td colspan="3"><b>Total valorisé</b></td><td class="r num"><b>${C.litres(lit)}</b></td><td class="r num">${lit ? C.euros(Math.round(eur / lit * 10000) / 10000) + ' €' : ''}</td><td class="r num"><b>${C.euros(Math.round(eur * 100) / 100)} €</b></td></tr></tfoot>` : ''}</table>`
+    ${rows.slice(0, 300).map(x => `<tr><td>${C.dateFr(x.releve.date_stock)}</td><td>${esc((fiche(x.releve.depot_code) || {}).court || x.releve.depot_code)}</td><td>${esc(x.ligne.libelle)}</td><td class="r num">${x.litres === null ? '' : C.litres(x.litres)}</td><td class="r num">${x.prix === null ? '' : C.eurosL(x.prix) + ' €/L'}</td><td class="r num">${x.valeur === null ? '<span class="s">—</span>' : '<b>' + C.euros(x.valeur) + ' €</b>'}</td></tr>`).join('')}</tbody>
+    ${val.length ? `<tfoot><tr><td colspan="3"><b>Total valorisé</b></td><td class="r num"><b>${C.litres(lit)}</b></td><td class="r num">${lit ? C.eurosL(eur / lit) + ' €/L' : ''}</td><td class="r num"><b>${C.euros(Math.round(eur * 100) / 100)} €</b></td></tr></tfoot>` : ''}</table>`
     : `<div class="empty"><span class="ic">${ic('euro')}</span><h3>Aucune valeur sur la période</h3><p>Les lignes « consommation interne et divers » des fiches apparaissent ici dès qu'elles sont renseignées.</p></div>`;
 }
 function exporterConso() {
   const rows = consoRows(), per = (PERIODES.find(p => p[0] === S.d.periode) || [])[1], f = S.d.depot === 'tous' ? null : fiche(S.d.depot);
-  const csv = C.csv([[`Consommation interne et divers · ${f ? f.nom : 'tous les dépôts'} · ${per}`], [], ['Date du relevé', 'N° dépôt', 'Dépôt', 'Ligne', 'Litres', 'Prix moyen (€/L)', 'Valeur (€)'],
-    ...rows.map(x => [C.dateFr(x.releve.date_stock), x.releve.depot_code, (fiche(x.releve.depot_code) || {}).nom || '', x.ligne.libelle, x.litres, x.prix, x.valeur])]);
+  const csv = C.csv([[`Consommation interne et divers · ${f ? f.nom : 'tous les dépôts'} · ${per}`], [], ['Date du relevé', 'N° dépôt', 'Dépôt', 'Ligne', 'Litres', 'Prix moyen saisi (€/m³)', 'Prix moyen (€/L)', 'Valeur (€)'],
+    ...rows.map(x => [C.dateFr(x.releve.date_stock), x.releve.depot_code, (fiche(x.releve.depot_code) || {}).nom || '', x.ligne.libelle, x.litres, x.prixM3, x.prix, x.valeur])]);
   telecharger(`conso_interne_${aujourdhui()}.csv`, csv);
 }
 
@@ -833,7 +833,7 @@ function voirReleve(r) {
   $('#vSous').textContent = `Enregistré le ${j} à ${h} par ${r.cree_par_email}${r.releve_par ? `, relevé effectué par ${r.releve_par}` : ''}${r.modifie_le ? `. Modifié le ${dateHeure(r.modifie_le).j} par ${r.modifie_par_email}` : ''}.`;
   const cell = (l, v) => {
     if (l.type === 'camion') return `<td>${esc(v.immat || '')}</td><td class="r num" colspan="2">${C.PRODUITS_CAMION.filter(p => typeof v[p] === 'number').map(p => `${C.PRODUITS[p].court} ${C.litres(v[p])} L`).join(' · ')}</td>`;
-    return `<td>${esc(sousLigne(l))}</td><td class="r num">${typeof v.litres === 'number' ? L(v.litres) : ''}</td><td class="r num">${typeof v.prix === 'number' ? C.euros(v.prix) + ' €' : v.jauge ? 'jauge ' + esc(v.jauge) : ''}</td>`;
+    return `<td>${esc(sousLigne(l))}</td><td class="r num">${typeof v.litres === 'number' ? L(v.litres) : ''}</td><td class="r num">${typeof v.prix === 'number' ? C.eurosL(C.prixLitre(v.prix)) + ' €/L' : v.jauge ? 'jauge ' + esc(v.jauge) : ''}</td>`;
   };
   $('#vCorps').innerHTML = `${r.commentaire ? `<div class="tile note-ro">${ic('edit')}<div><b>Commentaire</b><span>${esc(r.commentaire)}</span></div></div>` : ''}
     <div class="table-wrap"><table class="g t-voir"><thead><tr><th>Ligne</th><th>Cuve</th><th class="r">Stock</th><th class="r">Prix · jauge</th><th>Observation</th></tr></thead><tbody>
@@ -878,7 +878,7 @@ function decrireJournal(e) {
       const r = S.releves.find(x => x.id === d.releve_id), lignes = r ? r.lignes : [];
       ids.forEach(id => { const a = (d.avant || {})[id] || {}, b = (d.apres || {})[id] || {}; if (JSON.stringify(a) === JSON.stringify(b)) return;
         const lg = lignes.find(x => x.id === id), lib = lg ? `${nomLigne(lg)}${lg.cuve ? ' · ' + lg.cuve : ''}` : id;
-        const fmt = v => Object.entries(v).map(([k, x]) => k === 'litres' ? L(x) : k === 'prix' ? C.euros(x) + ' €' : k === 'obs' ? `« ${x} »` : `${k} ${typeof x === 'number' ? C.litres(x) : x}`).join(', ') || 'vide';
+        const fmt = v => Object.entries(v).map(([k, x]) => k === 'litres' ? L(x) : k === 'prix' ? C.eurosL(C.prixLitre(x)) + ' €/L' : k === 'obs' ? `« ${x} »` : `${k} ${typeof x === 'number' ? C.litres(x) : x}`).join(', ') || 'vide';
         l.push(`${lib} : ${fmt(a)} → ${fmt(b)}`); });
       if (d.releve_par_avant !== undefined) l.push(`Relevé effectué par : ${d.releve_par_avant || 'vide'} → modifié`);
       if (d.commentaire_avant !== undefined) l.push('Commentaire modifié');

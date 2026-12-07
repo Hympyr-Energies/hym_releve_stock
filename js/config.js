@@ -106,6 +106,10 @@
   const litresArrondis = n => sp(nf0.format(Math.round(+n || 0)));
   const m3 = n => sp(new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 }).format((+n || 0) / 1000));
   const euros = n => n === null || n === undefined || n === '' ? '' : sp(new Intl.NumberFormat('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 4 }).format(+n));
+  /* Prix moyen : saisi en €/m³ sur la fiche (consigne de Quentin, 07/12/2026), toujours restitué en €/L avec
+     3 décimales (1 765,00 €/m³ = 1,765 €/L). La valorisation utilise ce prix au litre, pour que litres × prix affiché = valeur. */
+  const prixLitre = p => p === null || p === undefined || p === '' || !isFinite(+p) ? null : Math.round(+p) / 1000;
+  const eurosL = n => n === null || n === undefined || n === '' ? '' : sp(new Intl.NumberFormat('fr-FR', { minimumFractionDigits: 3, maximumFractionDigits: 3 }).format(+n));
   const dateFr = iso => { if (!iso) return ''; const [a, m, j] = String(iso).slice(0, 10).split('-'); return `${j}/${m}/${a}`; };
 
   /* Lecture d'un nombre saisi : « 12 018 », « 12018 », « 2166,90 », « 2 166.9 ». Vide -> null. Invalide -> NaN. */
@@ -277,14 +281,15 @@
   }
   /* Mois de clôture qui ont au moins un relevé, du plus récent au plus ancien. */
   const moisDisponibles = releves => [...new Set(releves.map(r => moisCloture(r.date_stock)))].sort((a, b) => b - a);
-  /* Consommation interne et lignes « divers » : valeur = litres × prix moyen (€/L) quand les deux sont notés. */
+  /* Consommation interne et lignes « divers » : prix en €/L (saisi en €/m³), valeur = litres × prix au litre quand les deux sont notés. */
   function consoValorisee(releves, filtre) {
     const rows = [];
     releves.filter(filtre || (() => true)).forEach(r => (r.lignes || []).forEach(l => {
       const v = (r.valeurs || {})[l.id];
       if (l.type !== 'divers' || !v || (typeof v.litres !== 'number' && typeof v.prix !== 'number')) return;
-      rows.push({ releve: r, ligne: l, litres: typeof v.litres === 'number' ? v.litres : null, prix: typeof v.prix === 'number' ? v.prix : null,
-        valeur: typeof v.litres === 'number' && typeof v.prix === 'number' ? Math.round(v.litres * v.prix * 100) / 100 : null });
+      const prix = typeof v.prix === 'number' ? prixLitre(v.prix) : null;
+      rows.push({ releve: r, ligne: l, litres: typeof v.litres === 'number' ? v.litres : null, prixM3: typeof v.prix === 'number' ? v.prix : null, prix,
+        valeur: typeof v.litres === 'number' && prix !== null ? Math.round(v.litres * prix * 100) / 100 : null });
     }));
     return rows;
   }
@@ -294,7 +299,7 @@
     return '﻿' + lignes.map(l => l.map(cell).join(';')).join('\r\n') + '\r\n';
   }
 
-  const API = { moisCloture, libelleMois, cloture, moisDisponibles, consoValorisee, csv, formeImmat, immatValide, cleImmat, filtrerImmat, surligneImmat, reappro, syntheseReappro, PRODUITS, ORDRE_PRODUITS, PRODUITS_CAMION, DIVERS, FICHES, fiche, capaciteLitres, sections, aPrix, normaliser, libelleLigne, totaux, remplissage, lireNombre, litres, litresArrondis, m3, euros, dateFr };
+  const API = { moisCloture, libelleMois, cloture, moisDisponibles, consoValorisee, csv, formeImmat, immatValide, cleImmat, filtrerImmat, surligneImmat, reappro, syntheseReappro, PRODUITS, ORDRE_PRODUITS, PRODUITS_CAMION, DIVERS, FICHES, fiche, capaciteLitres, sections, aPrix, normaliser, libelleLigne, totaux, remplissage, lireNombre, litres, litresArrondis, m3, euros, prixLitre, eurosL, dateFr };
   if (typeof module === 'object' && module.exports) module.exports = API;
   else racine.RS_CONFIG = API;
 })(typeof window !== 'undefined' ? window : globalThis);
