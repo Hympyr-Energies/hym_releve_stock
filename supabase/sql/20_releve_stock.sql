@@ -143,7 +143,7 @@ returns text language sql immutable set search_path = public as $$
     else coalesce(case l ->> 'produit'
       when 'FOD' then 'Fioul domestique ordinaire' when 'FOD4S' then 'ESSO Fioul 4 saisons plus'
       when 'GO' then 'Gazole' when 'GOXTL' then 'Gazole XTL' when 'GOEFF' then 'Gazole Efficient' when 'HVO' then 'HVO'
-      when 'GNR' then 'GNR' when 'GNRXTL' then 'GNR XTL' else l ->> 'produit' end, '')
+      when 'GNR' then 'GNR' when 'GNRXTL' then 'GNR XTL' when 'ADBLUE' then 'AdBlue' else l ->> 'produit' end, '')
       || coalesce(' · ' || (l ->> 'cuve'), '') end;
 $$;
 
@@ -165,9 +165,9 @@ begin
     if l ->> 'type' = 'camion' then
       immat := upper(public.rs_texte(s -> 'immat', 20));
       if immat is not null then v := v || jsonb_build_object('immat', immat); end if;
-      foreach p in array array['FOD', 'FOD4S', 'GO', 'GOXTL', 'GNR', 'GNRXTL'] loop
+      foreach p in array array['FOD', 'FOD4S', 'GO', 'GOXTL', 'GNR', 'GNRXTL', 'ADBLUE'] loop
         n := public.rs_nombre(s -> p, btrim(format('Camion %s %s', coalesce(immat, ''),
-               case p when 'FOD' then 'Fioul' when 'FOD4S' then 'Fioul 4S' when 'GO' then 'Gasoil' when 'GOXTL' then 'GO XTL' when 'GNRXTL' then 'GNR XTL' else 'GNR' end)));
+               case p when 'FOD' then 'Fioul' when 'FOD4S' then 'Fioul 4S' when 'GO' then 'Gasoil' when 'GOXTL' then 'GO XTL' when 'GNRXTL' then 'GNR XTL' when 'ADBLUE' then 'AdBlue' else 'GNR' end)));
         if n is not null then v := v || jsonb_build_object(p, n); end if;
       end loop;
     else
@@ -204,7 +204,7 @@ returns jsonb language sql immutable set search_path = public as $$
      where l ->> 'type' in ('cuve', 'jumelles') and p_valeurs -> (l ->> 'id') ? 'litres'
     union all
     select p, (p_valeurs -> (l ->> 'id') ->> p)::numeric
-      from jsonb_array_elements(p_lignes) l, unnest(array['FOD', 'FOD4S', 'GO', 'GOXTL', 'GNR', 'GNRXTL']) p
+      from jsonb_array_elements(p_lignes) l, unnest(array['FOD', 'FOD4S', 'GO', 'GOXTL', 'GNR', 'GNRXTL', 'ADBLUE']) p
      where l ->> 'type' = 'camion' and p_valeurs -> (l ->> 'id') ? p
   )
   select coalesce(jsonb_object_agg(produit, total), '{}'::jsonb)
