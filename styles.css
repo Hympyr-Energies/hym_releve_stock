@@ -667,3 +667,51 @@ table.t-rea{min-width:860px}
 table.t-rea th,table.t-rea td{padding-left:10px;padding-right:10px}
 table.t-rea .chip{white-space:nowrap}
 #dReappro{margin-bottom:0;border-radius:0}
+
+/* ---------- Liste déroulante des immatriculations (partie Camions) ---------- */
+.cb-wrap .in{padding-right:40px;cursor:pointer;letter-spacing:.02em}
+.cb-wrap .in:focus{cursor:text}
+.cb-wrap .in::placeholder{text-transform:none;letter-spacing:0}
+.cb-wrap .in:disabled{cursor:default}
+.cb-wrap em.cb-ch{pointer-events:auto;cursor:pointer;display:grid;place-items:center;width:28px;height:28px;right:8px;border-radius:50%;color:var(--muted);transition:transform .32s var(--ease),color .2s var(--ease),background .2s var(--ease)}
+.cb-wrap em.cb-ch svg.i{width:18px;height:18px}
+.cb-wrap em.cb-ch:hover{background:var(--dec-bg);color:var(--head)}
+.cb-wrap.open em.cb-ch{transform:translateY(-50%) rotate(180deg);color:var(--link)}
+.cb-wrap:has(.in:disabled) em.cb-ch{display:none}
+.cb-pop{position:fixed;z-index:80;overflow:auto;overscroll-behavior:contain;padding:6px;border-radius:18px;
+  background:color-mix(in srgb,var(--craie) 94%,transparent);-webkit-backdrop-filter:blur(22px) saturate(160%);backdrop-filter:blur(22px) saturate(160%);
+  border:1px solid var(--hair-2);box-shadow:var(--shadow),0 18px 40px -18px rgba(7,61,39,.35),inset 0 1px 0 var(--hi);transform-origin:top center;scrollbar-width:thin}
+.cb-pop.haut{transform-origin:bottom center}
+html[data-theme="dark"] .cb-pop{background:color-mix(in srgb,var(--deep) 62%,#0B0F0D 38%)}
+.cb-o{display:flex;align-items:center;gap:10px;min-height:44px;padding:8px 10px;border-radius:12px;cursor:pointer;color:var(--text);transition:background .18s var(--ease)}
+.cb-o[aria-selected="true"]{background:color-mix(in srgb,var(--accent) 18%,transparent)}
+.cb-o .cb-v{flex:1;font-weight:600;color:var(--head);letter-spacing:.04em;font-variant-numeric:tabular-nums}
+.cb-o.perso{margin-bottom:2px}
+.cb-o.perso b{display:block;color:var(--head);font-size:14px}
+.cb-o.perso small{display:block;color:var(--muted);font-size:12px}
+.cb-ic{flex:none;display:grid;place-items:center;width:30px;height:30px;border-radius:50%;background:var(--soft);color:var(--deep)}
+.cb-ic svg.i{width:16px;height:16px}
+html[data-theme="dark"] .cb-ic{background:color-mix(in srgb,var(--accent) 16%,transparent);color:var(--accent)}
+.cb-o.perso .cb-ic{background:var(--action);color:#fff}
+.cb-ok{color:var(--ok);display:grid}
+.cb-ok svg.i{width:18px;height:18px}
+.cb-sep{padding:10px 10px 4px;margin-top:2px;border-top:1px solid var(--hair);font-size:11px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+.cb-o mark{background:color-mix(in srgb,var(--accent) 34%,transparent);color:inherit;border-radius:4px;padding:0 1px}
+.cb-vide{padding:12px 10px 10px;border-top:1px solid var(--hair);margin-top:2px;font-size:13px;color:var(--muted);line-height:1.45}
+
+/* ---------- Gestion des immatriculations (onglet Dépôts) ---------- */
+.cam-aj{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-bottom:16px}
+.cam-aj .u-wrap{flex:0 1 260px;min-width:0}
+.cam-aj .in,.cam-i .in{text-transform:uppercase;letter-spacing:.04em}
+.cam-err{flex-basis:100%;margin:0;font-size:13px;color:var(--err);min-height:0}
+.cam-err:empty{display:none}
+.cam-g{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px}
+.cam-i{display:flex;align-items:center;gap:10px;min-height:58px;padding:9px 10px 9px 12px;transition:background .25s var(--ease),border-color .25s var(--ease)}
+.cam-i b{flex:1;min-width:0;color:var(--head);font-size:15px;letter-spacing:.05em;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cam-i .act{display:flex;gap:4px;margin-left:auto}
+.cam-i.conf{border-color:color-mix(in srgb,var(--danger) 55%,transparent);background:color-mix(in srgb,var(--danger) 8%,var(--tile))}
+.cam-i.conf .icon-btn.danger{background:var(--danger);color:#fff}
+.cam-i.ed{gap:6px;padding:6px}
+.cam-i.ed .in{flex:1;min-width:0;min-height:44px}
+@media (max-width:520px){.cam-g{grid-template-columns:minmax(0,1fr)}.cam-aj .u-wrap{flex:1 1 100%}.cam-aj .btn{width:100%}}
+@media (prefers-reduced-motion:reduce){.cb-wrap em.cb-ch,.cb-o,.cam-i{transition:none}}

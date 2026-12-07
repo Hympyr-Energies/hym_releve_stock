@@ -233,7 +233,31 @@
     return ORDRE_PRODUITS.filter(p => out[p]).map(p => out[p]);
   }
 
-  const API = { reappro, syntheseReappro, PRODUITS, ORDRE_PRODUITS, PRODUITS_CAMION, DIVERS, FICHES, fiche, capaciteLitres, sections, aPrix, normaliser, libelleLigne, totaux, remplissage, lireNombre, litres, litresArrondis, m3, euros, dateFr };
+  /* ---------- Immatriculations des camions (liste déroulante de la partie Camions, table rs_camions) ---------- */
+  /* Même mise en forme que la base (rs_immat) : majuscules, tirets typographiques ramenés à « - », espaces réduits. */
+  const formeImmat = t => String(t ?? '').replace(/[\u2010-\u2014_]/g, '-').replace(/\s+/g, ' ').trim().toUpperCase();
+  const IMMAT_RE = /^[A-Z0-9]([A-Z0-9 -]{0,18}[A-Z0-9])?$/;
+  const immatValide = t => IMMAT_RE.test(formeImmat(t));
+  /* Clé de recherche : sans tiret ni espace, pour que « ej6 » trouve « EJ-664-PX ». */
+  const cleImmat = t => formeImmat(t).replace(/[\s-]/g, '');
+  /* Immatriculations qui commencent par la saisie ; à défaut, celles qui la contiennent. Ordre alphabétique conservé. */
+  function filtrerImmat(liste, saisie) {
+    const q = cleImmat(saisie), l = (liste || []).slice();
+    if (!q) return { items: l, mode: 'tout' };
+    const debut = l.filter(v => cleImmat(v).startsWith(q));
+    if (debut.length) return { items: debut, mode: 'debut' };
+    return { items: l.filter(v => cleImmat(v).includes(q)), mode: 'contient' };
+  }
+  /* Longueur (en caractères de l'immatriculation affichée) de la partie qui correspond à la saisie, pour la surligner. */
+  function surligneImmat(immat, saisie) {
+    const q = cleImmat(saisie); if (!q) return null;
+    const k = cleImmat(immat), d = k.indexOf(q); if (d < 0) return null;
+    let i = 0, n = 0, debut = -1, fin = -1;
+    for (const ch of immat) { if (/[\s-]/.test(ch)) { i++; continue; } if (n === d) debut = i; n++; i++; if (n === d + q.length) { fin = i; break; } }
+    return debut < 0 || fin < 0 ? null : [debut, fin];
+  }
+
+  const API = { formeImmat, immatValide, cleImmat, filtrerImmat, surligneImmat, reappro, syntheseReappro, PRODUITS, ORDRE_PRODUITS, PRODUITS_CAMION, DIVERS, FICHES, fiche, capaciteLitres, sections, aPrix, normaliser, libelleLigne, totaux, remplissage, lireNombre, litres, litresArrondis, m3, euros, dateFr };
   if (typeof module === 'object' && module.exports) module.exports = API;
   else racine.RS_CONFIG = API;
 })(typeof window !== 'undefined' ? window : globalThis);

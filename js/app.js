@@ -57,7 +57,7 @@ const S = {
   fiches: [], depots: [], releves: [], journal: [], frequence: 'mensuel', sql27: true,
   tab: 'releve', depot: store.get('rs-depot', 1), date: aujourdhui(), form: {}, alx: {}, par: '', commentaire: '', edit: null, apres: null, envoi: false,
   d: { periode: store.get('rs-d-periode', null), depot: store.get('rs-d-depot', 'tous'), vue: store.get('rs-d-vue', 'produit'), prodRea: store.get('rs-d-rea', 'tous'), hist: store.get('rs-d-hist', false) },
-  reappro: { volume: 30, seuilPct: 20, sql30: false },
+  reappro: { volume: 30, seuilPct: 20, sql30: false }, camions: [], sql34: true,
   archDepot: 'tous', archAnnee: 'tout', archDate: null, histFiltre: 'tout'
 };
 const TABS = [['releve', 'Relevé', 'form'], ['donnees', 'Données', 'chart'], ['archives', 'Archives', 'archive'], ['depots', 'Dépôts', 'depot'], ['historique', 'Historique', 'clock']];
@@ -266,8 +266,9 @@ function ligneForm(l, { jauge, prix, lecture }) {
   const v = S.form[l.id] || {}, dis = lecture ? 'disabled' : '', coul = couleurLigne(l);
   const inp = (champ, ph, cls = '', lib = '') => `<input class="in ${cls}" data-id="${l.id}" data-champ="${champ}" value="${esc(v[champ] ?? '')}" placeholder="${esc(ph)}" ${['litres', 'prix', ...C.PRODUITS_CAMION].includes(champ) ? 'inputmode="decimal" autocomplete="off"' : ''} aria-label="${esc(lib || ph)}" ${dis}>`;
   if (l.type === 'camion') return `<div class="fl cam" data-id="${l.id}">
-      <div class="fl-p div"><span class="ico">${ic('truck')}</span><div class="fl-t"><b>Camion</b><span>Immatriculation écrite à la main</span></div></div>
-      <label class="fl-f">Immatriculation${inp('immat', 'AB-123-CD', 'immat', 'Immatriculation du camion')}</label>
+      <div class="fl-p div"><span class="ico">${ic('truck')}</span><div class="fl-t"><b>Camion</b><span>Choisie dans la liste</span></div></div>
+      <label class="fl-f">Immatriculation<span class="u-wrap cb-wrap">${inp('immat', lecture ? '' : 'Choisir…', 'immat', 'Immatriculation du camion')
+        .replace('<input ', `<input role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="cbPop" autocomplete="off" spellcheck="false" `)}<em class="cb-ch">${ic('dn')}</em></span></label>
       ${C.PRODUITS_CAMION.map(p => { const pr = C.PRODUITS[p]; return `<label class="fl-f prod" style="--c:${pr.couleur}"><span><i class="dot" style="background:${pr.couleur}"></i>${esc(pr.court)}</span><span class="u-wrap">${inp(p, '0', 'num', `${pr.court}, litres`)}<em>L</em></span></label>`; }).join('')}
       <div class="fl-err" data-err="${l.id}"></div></div>`;
   const cap = C.capaciteLitres(l), divers = l.type === 'divers';
@@ -756,6 +757,9 @@ function decrireJournal(e) {
     case 'depot_reactive': return { i: 'depot', c: '', t: `Dépôt réactivé · ${nom}`, p: `Dépôt n° ${d.depot}`, l: [] };
     case 'depot_supprime': return { i: 'trash', c: 'err', t: `Dépôt supprimé · ${nom}`, p: 'Aucun relevé enregistré · copie de la fiche conservée', l: [] };
     case 'reappro_modifie': return { i: 'truck', c: '', t: `Réglages de livraison · camion ${C.litres(d.volume)} m³, seuil ${C.litres(d.seuil)} %`, p: d.volume_avant ? `Avant : camion ${d.volume_avant} m³, seuil ${d.seuil_avant} %` : '', l: [] };
+    case 'camion_ajoute': return { i: 'truck', c: '', t: `Immatriculation ajoutée · ${d.immat}`, p: 'Proposée dans la liste des camions', l: [] };
+    case 'camion_modifie': return { i: 'truck', c: '', t: `Immatriculation modifiée · ${d.immat}`, p: `Avant : ${d.avant}`, l: [] };
+    case 'camion_supprime': return { i: 'trash', c: 'err', t: `Immatriculation retirée · ${d.immat}`, p: 'Les relevés déjà enregistrés la conservent', l: [] };
     case 'frequence_modifiee': return { i: 'clock', c: '', t: `Rythme de relevé · ${(FREQUENCES[d.apres] || {}).libelle || d.apres}`, p: d.avant ? `Avant : ${((FREQUENCES[d.avant] || {}).libelle || d.avant).toLowerCase()}` : '', l: [] };
     case 'acces_ajoute': return { i: 'key', c: 'acces', t: `Accès ajouté · ${d.email || ''}`, p: `Rôle : ${ROLE_L[d.role] || d.role}${d.expire_le ? ` jusqu'au ${dateHeure(d.expire_le).j}` : ''}`, l: [] };
     case 'acces_modifie': return { i: 'key', c: 'acces', t: `Accès modifié · ${d.email || ''}`, p: `${ROLE_L[d.role_avant] || d.role_avant || ''} → ${ROLE_L[d.role] || d.role}${d.expire_le ? ` jusqu'au ${dateHeure(d.expire_le).j}` : ''}`, l: [] };
@@ -765,7 +769,7 @@ function decrireJournal(e) {
 }
 function listeHistorique(anim) {
   const box = $('#histList');
-  const fl = { tout: () => true, releve: e => e.action.startsWith('releve'), depot: e => e.action.startsWith('depot'), acces: e => e.action.startsWith('acces') || e.action === 'frequence_modifiee' || e.action === 'reappro_modifie' }[S.histFiltre];
+  const fl = { tout: () => true, releve: e => e.action.startsWith('releve'), depot: e => e.action.startsWith('depot') || e.action.startsWith('camion'), acces: e => e.action.startsWith('acces') || e.action === 'frequence_modifiee' || e.action === 'reappro_modifie' }[S.histFiltre];
   const l = S.journal.filter(fl);
   if (!l.length) { box.innerHTML = `<div class="empty"><span class="ic">${ic('clock')}</span><h3>Rien pour le moment</h3><p>Chaque relevé et chaque changement d'accès sera consigné ici, avec sa date et son heure.</p></div>`; return; }
   box.innerHTML = l.map(e => { const x = decrireJournal(e), { j, h } = dateHeure(e.le);
@@ -923,6 +927,7 @@ function renderDepots() {
     ${S.admin && !S.sql27 ? `<div class="tile note-ro" data-st>${ic('alert')}<div><b>Script SQL 27 à exécuter</b><span>La gestion des dépôts et les n° de cuve ALX s'activent après l'exécution de 27_releve_depots_alx.sql dans Supabase.</span></div></div>` : ''}
     <div class="panel glass" data-st><div class="panel-h"><div><h2>Dépôts actifs</h2><p>${actifs.length} dépôt${actifs.length > 1 ? 's' : ''} proposé${actifs.length > 1 ? 's' : ''} à la saisie.</p></div></div>
       <div class="dep-cards">${actifs.map(carteDepot).join('') || `<div class="empty"><span class="ic">${ic('depot')}</span><h3>Aucun dépôt actif</h3></div>`}</div></div>
+    <div class="panel glass" data-st id="camPanel">${camionsPanelHTML()}</div>
     ${inactifs.length ? `<div class="panel glass" data-st><div class="panel-h"><div><h2>Dépôts désactivés</h2><p>Retirés de la saisie ; leurs relevés restent dans les données et les archives.</p></div></div>
       <div class="dep-cards">${inactifs.map(carteDepot).join('')}</div></div>` : ''}`;
 }
@@ -1135,6 +1140,9 @@ document.addEventListener('click', e => {
     case 'vider': S.form = {}; S.alx = {}; sauverBrouillon(); changerFiche(); toast('Fiche vidée'); break;
     case 'import-alx': ouvrirImport(); break;
     case 'dep-ajouter': ouvrirEditeurDepot(null); break;
+    case 'cam-modifier': camEditer(b.dataset.immat); break;
+    case 'cam-annuler': camEditer(null); break;
+    case 'cam-supprimer': camSupprimer(b.dataset.immat, b); break;
     case 'dep-modifier': ouvrirEditeurDepot(fiche(b.dataset.code)); break;
     case 'dep-supprimer': demanderSuppressionDepot(fiche(b.dataset.code)); break;
     case 'dep-reactiver': reactiverDepot(fiche(b.dataset.code), b); break;
@@ -1167,16 +1175,193 @@ $('#ticketForm').onsubmit = async e => {
 };
 
 /* =====================================================================
+   IMMATRICULATIONS DES CAMIONS : liste déroulante de la partie Camions (onglet Relevé)
+   et gestion de la liste (onglet Dépôts, administrateurs). Table rs_camions, script SQL 34.
+   ===================================================================== */
+function majCamions(res) {
+  // Table absente (script 34 pas encore exécuté) : pas de liste, la saisie libre reste possible.
+  S.sql34 = !!res && !res.error;
+  S.camions = S.sql34 ? (res.data || []).map(x => x.immat) : [];
+}
+async function rechargerCamions() { majCamions(await sb.from('rs_camions').select('immat').order('immat')); }
+
+/* ---------- liste déroulante ---------- */
+const CB = { inp: null, items: [], idx: -1, pop: null, perso: null };
+function cbPop() {
+  if (CB.pop) return CB.pop;
+  const p = document.createElement('div'); p.className = 'cb-pop'; p.id = 'cbPop'; p.setAttribute('role', 'listbox'); p.setAttribute('aria-label', 'Immatriculations'); p.hidden = true;
+  p.addEventListener('pointerdown', e => e.preventDefault());   // le champ garde le focus
+  p.addEventListener('click', e => { const o = e.target.closest('[data-i]'); if (o) cbChoisir(+o.dataset.i); });
+  p.addEventListener('pointermove', e => { const o = e.target.closest('[data-i]'); if (o && +o.dataset.i !== CB.idx) cbActif(+o.dataset.i, false); });
+  document.body.appendChild(p); return (CB.pop = p);
+}
+function cbOuvrir(inp) {
+  if (inp.disabled) return;
+  const deja = CB.inp === inp && !cbPop().hidden;
+  CB.inp = inp; CB.perso = null; cbMaj();
+  if (deja) return;
+  const p = cbPop(); p.hidden = false; inp.setAttribute('aria-expanded', 'true'); inp.closest('.cb-wrap').classList.add('open');
+  cbPlacer();
+  p.getAnimations().forEach(a => a.cancel());
+  p.animate([{ opacity: 0, transform: `translateY(${p.classList.contains('haut') ? 6 : -6}px) scale(.98)` }, { opacity: 1, transform: 'none' }], { duration: RM ? 100 : 220, easing: EASE });
+  const a = $('[aria-selected="true"]', p); if (a) a.scrollIntoView({ block: 'nearest' });
+}
+function cbFermer() {
+  const p = CB.pop; if (!p || p.hidden) return;
+  if (CB.inp) { CB.inp.setAttribute('aria-expanded', 'false'); CB.inp.removeAttribute('aria-activedescendant'); const w = CB.inp.closest('.cb-wrap'); if (w) w.classList.remove('open'); }
+  p.getAnimations().forEach(a => a.cancel());
+  p.animate([{ opacity: 1 }, { opacity: 0, transform: 'translateY(-4px) scale(.98)' }], { duration: RM ? 80 : 150, easing: EASE }).finished.then(() => { if (CB.pop.getAttribute('data-ferme') === '1') CB.pop.hidden = true; }, () => {});
+  p.setAttribute('data-ferme', '1');
+}
+function cbMaj() {
+  const p = cbPop(), q = CB.inp.value, f = C.filtrerImmat(S.camions, q), cle = C.cleImmat(q);
+  p.removeAttribute('data-ferme');
+  CB.items = [{ perso: true }, ...f.items.map(v => ({ v }))];
+  // Saisie qui correspond : 1re immatriculation présélectionnée (Entrée la choisit). Sinon rien.
+  CB.idx = cle && f.items.length ? 1 : CB.items.findIndex(x => x.v && x.v === C.formeImmat(q));
+  const ex = cle && f.items.length === 1 && C.cleImmat(f.items[0]) === cle;
+  const surl = v => { const r = C.surligneImmat(v, q); return r ? `${esc(v.slice(0, r[0]))}<mark>${esc(v.slice(r[0], r[1]))}</mark>${esc(v.slice(r[1]))}` : esc(v); };
+  p.innerHTML = `<div class="cb-o perso" role="option" id="cbo-0" data-i="0" aria-selected="${CB.idx === 0}"><span class="cb-ic">${ic('edit')}</span><span><b>Personnaliser</b><small>Saisir une immatriculation hors liste</small></span></div>
+    ${f.items.length ? `<div class="cb-sep">${!cle ? `${S.camions.length} camion${S.camions.length > 1 ? 's' : ''}` : f.mode === 'debut' ? `Commence par « ${esc(q.trim().toUpperCase())} »` : `Contient « ${esc(q.trim().toUpperCase())} »`}</div>` : ''}
+    ${f.items.map((v, k) => `<div class="cb-o" role="option" id="cbo-${k + 1}" data-i="${k + 1}" aria-selected="${CB.idx === k + 1}"><span class="cb-ic">${ic('truck')}</span><span class="cb-v">${surl(v)}</span>${ex || C.formeImmat(q) === v ? `<span class="cb-ok">${ic('check')}</span>` : ''}</div>`).join('')}
+    ${!f.items.length ? `<div class="cb-vide">${S.sql34 ? (S.camions.length ? `Aucune immatriculation ne correspond à « ${esc(q.trim().toUpperCase())} ». Elle sera enregistrée telle quelle.` : 'Aucune immatriculation dans la liste.') : 'Liste indisponible : script SQL 34 à exécuter.'}</div>` : ''}`;
+  cbActif(CB.idx, false);
+}
+function cbActif(i, defile = true) {
+  CB.idx = i;
+  $$('.cb-o', CB.pop).forEach(o => o.setAttribute('aria-selected', String(+o.dataset.i === i)));
+  if (i >= 0) { CB.inp.setAttribute('aria-activedescendant', 'cbo-' + i); if (defile) { const o = $('#cbo-' + i); if (o) o.scrollIntoView({ block: 'nearest' }); } }
+  else CB.inp.removeAttribute('aria-activedescendant');
+}
+/* Sous le champ, ou au-dessus s'il manque de place ; jamais hors de l'écran (barre du bas comprise sur mobile). */
+function cbPlacer() {
+  const p = CB.pop, inp = CB.inp; if (!p || p.hidden || !inp || !inp.isConnected) return;
+  const r = inp.getBoundingClientRect(), vw = document.documentElement.clientWidth, vh = window.visualViewport ? window.visualViewport.height : innerHeight;
+  // Barres flottantes du bas (barre d'enregistrement, navigation mobile) : la liste ne passe jamais dessous.
+  const tops = ['#rBar', '#bottombar'].map(s => $(s)).filter(el => el && el.offsetParent !== null).map(el => el.getBoundingClientRect().top).filter(t => t > vh / 2);
+  const bas = tops.length ? vh - Math.min(...tops) : 0;
+  const w = Math.min(Math.max(r.width, 260), vw - 32), x = Math.min(Math.max(16, r.left), vw - 16 - w);
+  const dessous = vh - bas - r.bottom - 16, dessus = r.top - 80, haut = dessous < 220 && dessus > dessous;
+  const hMax = Math.max(160, Math.min(340, haut ? dessus : dessous));
+  p.classList.toggle('haut', haut);
+  Object.assign(p.style, { left: x + 'px', width: w + 'px', maxHeight: hMax + 'px', top: haut ? '' : (r.bottom + 6) + 'px', bottom: haut ? (vh - r.top + 6) + 'px' : '' });
+}
+function cbChoisir(i) {
+  const it = CB.items[i], inp = CB.inp; if (!it || !inp) return;
+  if (it.perso) {
+    // Saisie libre : le champ se vide et la liste reste fermée jusqu'au prochain clic.
+    CB.perso = inp; inp.value = ''; inp.dispatchEvent(new Event('input', { bubbles: true })); cbFermer();
+    inp.placeholder = 'Tapez l’immatriculation'; inp.focus(); return;
+  }
+  inp.value = it.v; inp.dispatchEvent(new Event('input', { bubbles: true })); cbFermer();
+  const w = inp.closest('.cb-wrap'); if (w && !RM) w.animate([{ transform: 'scale(.985)' }, { transform: 'none' }], { duration: 260, easing: EASE });
+}
+const estImmat = t => t && t.matches && t.matches('input.immat[role="combobox"]');
+document.addEventListener('pointerdown', e => {
+  if (estImmat(e.target)) { const t = e.target; CB.perso = null; setTimeout(() => cbOuvrir(t)); return; }
+  if (e.target.closest('.cb-ch')) { const t = $('input.immat', e.target.closest('.cb-wrap')); if (t && !t.disabled) { e.preventDefault(); t.focus(); CB.perso = null; cbOuvrir(t); } return; }
+  if (CB.pop && !CB.pop.contains(e.target)) cbFermer();
+});
+document.addEventListener('focusin', e => { if (estImmat(e.target) && CB.perso !== e.target) cbOuvrir(e.target); });
+document.addEventListener('focusout', e => { if (estImmat(e.target)) { if (CB.perso === e.target) e.target.placeholder = 'Choisir…'; cbFermer(); CB.perso = null; } });
+document.addEventListener('input', e => { if (estImmat(e.target) && CB.perso !== e.target && e.isTrusted) { if (CB.inp === e.target && !CB.pop.hidden) cbMaj(); else cbOuvrir(e.target); } });
+document.addEventListener('keydown', e => {
+  if (!estImmat(e.target)) return;
+  const ouvert = CB.pop && !CB.pop.hidden && CB.inp === e.target;
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    e.preventDefault();
+    if (!ouvert) { CB.perso = null; cbOuvrir(e.target); return; }
+    const n = CB.items.length; cbActif(e.key === 'ArrowDown' ? (CB.idx + 1) % n : (CB.idx <= 0 ? n - 1 : CB.idx - 1));
+  } else if (e.key === 'Enter' && ouvert && CB.idx >= 0) { e.preventDefault(); cbChoisir(CB.idx); }
+  else if (e.key === 'Escape' && ouvert) { e.preventDefault(); e.stopPropagation(); cbFermer(); }
+  else if (e.key === 'Tab' && ouvert) cbFermer();
+}, true);
+addEventListener('resize', cbPlacer);
+addEventListener('scroll', cbPlacer, { capture: true, passive: true });
+if (window.visualViewport) visualViewport.addEventListener('resize', cbPlacer);
+
+/* ---------- gestion de la liste (onglet Dépôts) ---------- */
+const CAM = { edit: null, conf: null, confT: 0 };
+function camionsPanelHTML() {
+  const n = S.camions.length;
+  return `<div class="panel-h"><div><h2>Immatriculations des camions</h2><p>${n} immatriculation${n > 1 ? 's' : ''} proposée${n > 1 ? 's' : ''} dans la liste déroulante de la partie Camions. Les modifier ou les retirer ne change aucun relevé déjà enregistré.${S.admin ? '' : ' Seul un administrateur de l\'outil peut modifier la liste.'}</p></div></div>
+    ${!S.sql34 ? `<div class="tile note-ro">${ic('alert')}<div><b>Script SQL 34 à exécuter</b><span>La liste des immatriculations s'active après l'exécution de 34_releve_camions_immat.sql dans Supabase.</span></div></div>` : `
+    ${S.admin ? `<form class="cam-aj" id="camAjForm" novalidate><span class="u-wrap"><input class="in" id="camAj" maxlength="20" placeholder="AB-123-CD" autocomplete="off" spellcheck="false" aria-label="Nouvelle immatriculation"></span>
+      <button class="btn sm mag" type="submit">${ic('plus')}Ajouter</button><p class="cam-err" id="camErr" role="alert"></p></form>` : ''}
+    <div class="cam-g">${S.camions.map(v => CAM.edit === v ? `<form class="tile cam-i ed" id="camEdForm" data-immat="${esc(v)}" novalidate>
+        <input class="in" id="camEd" value="${esc(v)}" maxlength="20" autocomplete="off" spellcheck="false" aria-label="Nouvelle immatriculation pour ${esc(v)}">
+        <button class="icon-btn sm mag" type="submit" aria-label="Enregistrer" title="Enregistrer">${ic('check')}</button>
+        <button class="icon-btn sm mag" type="button" data-act="cam-annuler" aria-label="Annuler" title="Annuler">${ic('x')}</button></form>`
+      : `<div class="tile cam-i" data-immat="${esc(v)}"><span class="cb-ic">${ic('truck')}</span><b>${esc(v)}</b>${S.admin ? `<span class="act">
+        <button class="icon-btn sm mag" data-act="cam-modifier" data-immat="${esc(v)}" aria-label="Modifier ${esc(v)}" title="Modifier">${ic('edit')}</button>
+        <button class="icon-btn sm mag danger" data-act="cam-supprimer" data-immat="${esc(v)}" aria-label="Retirer ${esc(v)} de la liste" title="Retirer">${ic('trash')}</button></span>` : ''}</div>`).join('')
+      || `<div class="empty"><span class="ic">${ic('truck')}</span><h3>Aucune immatriculation</h3></div>`}</div>`}`;
+}
+/* Redessine le panneau sans à-coup : hauteur animée, focus conservé là où il a du sens. */
+function majCamPanel(focus) {
+  const box = $('#camPanel'); if (!box) return;
+  const h = box.offsetHeight; box.innerHTML = camionsPanelHTML(); const nh = box.offsetHeight;
+  if (!RM && nh !== h) box.animate([{ height: h + 'px' }, { height: nh + 'px' }], { duration: 360, easing: EASE });
+  if (focus) { const f = $(focus, box); if (f) { f.focus(); if (f.select) f.select(); } }
+}
+function camEditer(v) { CAM.edit = v; CAM.conf = null; majCamPanel(v ? '#camEd' : null); }
+function camErreur(error, cible) {
+  const m = (error && error.message) || '';
+  const t = /déjà dans la liste|invalide|Indiquez|n'est plus dans la liste|administrateurs/.test(m) ? m : 'Enregistrement impossible pour le moment. Vérifiez votre connexion puis réessayez.';
+  if (cible) { cible.textContent = t; cible.animate([{ opacity: 0, transform: 'translateY(-4px)' }, { opacity: 1, transform: 'none' }], { duration: 220, easing: EASE }); }
+  else toast(t, 'alert');
+}
+document.addEventListener('submit', async e => {
+  if (e.target.id === 'camAjForm') {
+    e.preventDefault(); const i = $('#camAj'), err = $('#camErr'), v = C.formeImmat(i.value); err.textContent = '';
+    if (!v) { camErreur({ message: 'Indiquez l\'immatriculation.' }, err); i.focus(); return; }
+    if (!C.immatValide(v)) { camErreur({ message: `Immatriculation « ${v} » invalide : lettres, chiffres, tirets et espaces, 20 caractères au plus.` }, err); i.focus(); return; }
+    if (S.camions.includes(v)) { camErreur({ message: `L'immatriculation ${v} est déjà dans la liste.` }, err); i.focus(); return; }
+    const b = $('button[type="submit"]', e.target); b.disabled = true;
+    const { error } = await sb.rpc('rs_camion_ajouter', { p_immat: v }); b.disabled = false;
+    if (error) { camErreur(error, err); return; }
+    await rechargerCamions(); majCamPanel('#camAj'); chargerJournal(); toast(`${v} ajoutée à la liste des camions`);
+    const r = $(`.cam-i[data-immat="${CSS.escape(v)}"]`); if (r && !RM) { r.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); r.animate([{ opacity: 0, transform: 'scale(.96)' }, { opacity: 1, transform: 'none' }], { duration: 380, easing: EASE }); }
+  } else if (e.target.id === 'camEdForm') {
+    e.preventDefault(); const avant = e.target.dataset.immat, v = C.formeImmat($('#camEd').value);
+    if (v === avant) { camEditer(null); return; }
+    if (!C.immatValide(v)) { camErreur({ message: `Immatriculation « ${v} » invalide : lettres, chiffres, tirets et espaces, 20 caractères au plus.` }); return; }
+    if (S.camions.includes(v)) { camErreur({ message: `L'immatriculation ${v} est déjà dans la liste.` }); return; }
+    const { error } = await sb.rpc('rs_camion_modifier', { p_avant: avant, p_immat: v });
+    if (error) { camErreur(error); return; }
+    CAM.edit = null; await rechargerCamions(); majCamPanel(); chargerJournal(); toast(`${avant} devient ${v}`);
+  }
+});
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && e.target.id === 'camEd') { e.preventDefault(); e.stopPropagation(); camEditer(null); } }, true);
+/* Retrait en deux temps sans boîte de dialogue : 1er clic = « Confirmer ? » pendant 4 s, 2e clic = retrait. */
+async function camSupprimer(v, b) {
+  if (CAM.conf !== v) {
+    $$('.cam-i.conf').forEach(x => x.classList.remove('conf'));
+    CAM.conf = v; clearTimeout(CAM.confT); b.closest('.cam-i').classList.add('conf'); b.setAttribute('aria-label', `Confirmer le retrait de ${v}`); b.title = 'Cliquer à nouveau pour confirmer';
+    toast(`Cliquez à nouveau pour retirer ${v} de la liste`, 'alert');
+    CAM.confT = setTimeout(() => { CAM.conf = null; const r = $(`.cam-i[data-immat="${CSS.escape(v)}"]`); if (r) r.classList.remove('conf'); }, 4000);
+    return;
+  }
+  CAM.conf = null; clearTimeout(CAM.confT); b.disabled = true;
+  const { error } = await sb.rpc('rs_camion_supprimer', { p_immat: v });
+  if (error) { b.disabled = false; camErreur(error); return; }
+  const r = b.closest('.cam-i'); if (r && !RM) await r.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'scale(.94)' }], { duration: 220, easing: EASE, fill: 'forwards' }).finished.catch(() => {});
+  await rechargerCamions(); majCamPanel(); chargerJournal(); toast(`${v} retirée de la liste des camions`);
+}
+
+/* =====================================================================
    DONNÉES ET CONNEXION
    ===================================================================== */
 async function chargerTout() {
-  const [f, r, j, q] = await Promise.all([
+  const [f, r, j, q, cam] = await Promise.all([
     sb.from('rs_fiches').select('*').order('ordre'),
     sb.from('rs_releves').select('*').order('date_stock', { ascending: false }).limit(5000),
     sb.from('rs_journal').select('*').order('le', { ascending: false }).limit(500),
-    sb.from('rs_parametres').select('cle,valeur')
+    sb.from('rs_parametres').select('cle,valeur'),
+    sb.from('rs_camions').select('immat').order('immat')
   ]);
   if (f.error || r.error) throw f.error || r.error;
+  majCamions(cam);
   // « actif » absent (script 27 pas encore exécuté) : tous les dépôts sont actifs.
   S.sql27 = (f.data || []).some(x => 'actif' in x) || !(f.data || []).length;
   S.depots = (f.data || []).map(x => ({ code: x.code, nom: x.nom, court: x.court, jauge: x.jauge, lignes: x.lignes, actif: x.actif !== false, ordre: x.ordre, maj_le: x.maj_le, maj_par_email: x.maj_par_email || null }));

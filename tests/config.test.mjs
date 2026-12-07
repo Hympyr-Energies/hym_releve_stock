@@ -173,3 +173,29 @@ test('où livrer le prochain camion : creux, camions complets, seuil, tri par ur
   assert.deepEqual(s.find(x => x.produit === 'GNR'), { produit: 'GNR', sousSeuil: 1, creux: 95000, camions: 3, cuves: 2 });
   assert.equal(C.reappro([f], () => null).every(x => x.statut === 'inconnu'), true);
 });
+
+test('immatriculations : mise en forme, contrôle, recherche par premières lettres', () => {
+  const L = ['EH-038-CX', 'EH-171-FJ', 'EJ-664-PX', 'GT-664-ZK'];
+  assert.equal(C.formeImmat('  ej–664  px '), 'EJ-664 PX');
+  assert.ok(C.immatValide('ej-664-px'));
+  assert.ok(!C.immatValide('x@y'));
+  assert.ok(!C.immatValide('-AB'));
+  assert.deepEqual(C.filtrerImmat(L, ''), { items: L, mode: 'tout' });
+  assert.deepEqual(C.filtrerImmat(L, 'eh').items, ['EH-038-CX', 'EH-171-FJ']);
+  assert.deepEqual(C.filtrerImmat(L, 'ej6').items, ['EJ-664-PX'], 'tirets ignorés dans la recherche');
+  assert.deepEqual(C.filtrerImmat(L, '664'), { items: ['EJ-664-PX', 'GT-664-ZK'], mode: 'contient' }, 'à défaut de début, contient');
+  assert.deepEqual(C.filtrerImmat(L, 'zz').items, []);
+  assert.deepEqual(C.surligneImmat('EJ-664-PX', 'ej6'), [0, 4]);
+  assert.equal(C.surligneImmat('EJ-664-PX', 'zz'), null);
+});
+
+test('le SQL 34 crée la liste des 28 camions et la réserve aux administrateurs', () => {
+  const sql = readFileSync(new URL('../supabase/sql/34_releve_camions_immat.sql', import.meta.url), 'utf8');
+  const vals = sql.slice(sql.indexOf('insert into public.rs_camions'), sql.indexOf('on conflict (immat) do nothing'));
+  assert.equal((vals.match(/\('[A-Z]{2}-\d{3}-[A-Z]{2}'\)/g) || []).length, 28);
+  for (const f of ['rs_camion_ajouter', 'rs_camion_modifier', 'rs_camion_supprimer']) {
+    const corps = sql.slice(sql.indexOf(`function public.${f}`));
+    assert.ok(corps.slice(0, 600).includes('rs_est_admin()'), f);
+  }
+  assert.ok(sql.includes("'camion_ajoute', 'camion_modifie', 'camion_supprime'"));
+});
