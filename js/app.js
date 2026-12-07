@@ -440,7 +440,9 @@ function renderRail() {
   r.innerHTML = GROUPES.map(([g, , court]) => `<div class="rail-g" role="group" aria-label="${esc(court)}"><span class="rail-cap" aria-hidden="true">${esc(court)}</span>
     ${BOARDS.filter(b => b.g === g).map(b => `<button type="button" class="rail-i mag" data-board="${b.k}" aria-label="${esc(b.t)}"><span class="rail-bg"></span><span class="rail-ic">${ic(b.i)}</span><span class="rail-t">${esc(b.t)}</span></button>`).join('')}</div>`).join('');
   // largeur du titre, pour que le fond se déploie exactement jusqu'au bout du texte
-  requestAnimationFrame(() => $$('.rail-i', r).forEach(b => b.style.setProperty('--tw', $('.rail-t', b).scrollWidth + 'px')));
+  // et gouttière réservée à droite de la barre : le titre déployé ne recouvre jamais le contenu (consigne du 07/12/2026)
+  requestAnimationFrame(() => { let max = 0; $$('.rail-i', r).forEach(b => { const w = $('.rail-t', b).scrollWidth; max = Math.max(max, w); b.style.setProperty('--tw', w + 'px'); });
+    r.closest('.dash').style.setProperty('--rail-x', max + 'px'); });
   r.onclick = e => { const b = e.target.closest('[data-board]'); if (b) allerBoard(b.dataset.board); };
   majNavBoards();
 }
@@ -609,12 +611,42 @@ function barreRemp(x) {
     <span class="jb"><i class="${p > 0 && p < .15 ? 'bas' : ''}" style="width:${(p * 100).toFixed(1)}%;background:${coul}"></i></span>
     <span class="s">${x.litres === null ? '' : `${C.litresArrondis(x.litres)} L`}${x.capacite ? ` sur ${C.m3(x.capacite)} m³` : ' · capacité à compléter'}</span></div>`;
 }
+/* Remplissage : un volet dépliable par dépôt (demande de Quentin, 07/12/2026). L'en-tête résume le dépôt même replié :
+   taux global (litres ÷ capacité des cuves relevées), cuves sous 15 %, date du relevé. Volets ouverts retenus sur l'appareil. */
+const REMP_BAS = .15;
+function resumeRemp(rows) {
+  const ok = rows.filter(x => x.litres !== null && x.capacite);
+  const lit = ok.reduce((a, x) => a + x.litres, 0), cap = ok.reduce((a, x) => a + x.capacite, 0);
+  return { taux: cap ? lit / cap : null, bas: rows.filter(x => x.taux !== null && x.taux < REMP_BAS).length, n: rows.length };
+}
 function renderRemplissage() {
-  const deps = S.d.depot === 'tous' ? S.fiches : [fiche(S.d.depot)];
-  const blocs = deps.map(f => { const r = relevesDe(f.code)[0]; if (!r) return ''; return `<div class="remp-d">${deps.length > 1 ? `<h3>${esc(f.nom)} <span class="s">· ${C.dateFr(r.date_stock)}</span></h3>` : ''}${C.remplissage(r.lignes, r.valeurs).map(barreRemp).join('')}</div>`; }).join('');
-  const r0 = S.d.depot === 'tous' ? null : relevesDe(S.d.depot)[0];
-  $('#dRempSous').textContent = S.d.depot === 'tous' ? 'Au dernier relevé de chaque dépôt. Rouge sous 15 %.' : r0 ? `Relevé du ${C.dateFr(r0.date_stock)}. Rouge sous 15 %.` : '';
-  $('#dRemp').innerHTML = blocs || `<div class="empty"><span class="ic">${ic('drop')}</span><h3>Aucun relevé</h3><p>Le remplissage de chaque cuve apparaît dès le premier relevé du dépôt.</p></div>`;
+  const deps = S.d.depot === 'tous' ? S.fiches : [fiche(S.d.depot)], seul = deps.length === 1;
+  const ouverts = new Set(store.get('rs-d-remp', []));
+  const blocs = deps.map(f => {
+    const r = relevesDe(f.code)[0]; if (!r) return '';
+    const rows = C.remplissage(r.lignes, r.valeurs), m = resumeRemp(rows), corps = `<div class="remp-g">${rows.map(barreRemp).join('')}</div>`;
+    if (seul) return `<div class="remp-d">${corps}</div>`;
+    const on = ouverts.has(f.code), pc = m.taux === null ? null : Math.round(m.taux * 100);
+    return `<div class="remp-acc ${on ? 'on' : ''}" data-code="${f.code}">
+      <button type="button" class="remp-h" aria-expanded="${on}" aria-controls="rempB${f.code}">
+        <span class="remp-ch">${ic('dn')}</span>
+        <span class="remp-n"><b>${esc(f.nom)}</b><span class="s">relevé du ${C.dateFr(r.date_stock)} · ${m.n} cuve${m.n > 1 ? 's' : ''}</span></span>
+        ${m.bas ? `<span class="remp-chip bas">${m.bas} sous 15 %</span>` : `<span class="remp-chip ok">aucune sous 15 %</span>`}
+        <span class="remp-m"><span class="jb"><i class="${m.taux !== null && m.taux < REMP_BAS ? 'bas' : ''}" style="width:${pc === null ? 0 : Math.min(100, pc)}%"></i></span><b>${pc === null ? '—' : pc + ' %'}</b></span>
+      </button>
+      <div class="remp-b" id="rempB${f.code}" role="region" aria-label="Cuves de ${esc(f.nom)}"><div class="remp-bi">${corps}</div></div></div>`;
+  }).join('');
+  const r0 = seul ? relevesDe(deps[0].code)[0] : null;
+  $('#dRempSous').textContent = seul ? (r0 ? `Relevé du ${C.dateFr(r0.date_stock)}. Rouge sous 15 %.` : '') : 'Au dernier relevé de chaque dépôt. Dépliez un dépôt pour voir ses cuves ; rouge sous 15 %.';
+  const box = $('#dRemp');
+  box.innerHTML = blocs || `<div class="empty"><span class="ic">${ic('drop')}</span><h3>Aucun relevé</h3><p>Le remplissage de chaque cuve apparaît dès le premier relevé du dépôt.</p></div>`;
+  const tout = $('#dRempTout'); tout.hidden = !$('.remp-acc', box);
+  const majTout = () => { const n = $$('.remp-acc', box), o = n.filter(x => x.classList.contains('on')).length; tout.textContent = n.length && o === n.length ? 'Tout replier' : 'Tout déplier'; };
+  const basculer = (acc, on) => { acc.classList.toggle('on', on); $('.remp-h', acc).setAttribute('aria-expanded', on); };
+  const sauver = () => store.set('rs-d-remp', $$('.remp-acc.on', box).map(x => +x.dataset.code));
+  box.onclick = e => { const h = e.target.closest('.remp-h'); if (!h) return; const acc = h.closest('.remp-acc'); basculer(acc, !acc.classList.contains('on')); sauver(); majTout(); };
+  tout.onclick = () => { const n = $$('.remp-acc', box), on = n.some(x => !x.classList.contains('on')); n.forEach(x => basculer(x, on)); sauver(); majTout(); };
+  majTout();
 }
 /* Écart entre les deux derniers relevés, ligne par ligne (dépôt choisi) ou en total (tous les dépôts) */
 function renderVariations() {
