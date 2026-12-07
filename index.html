@@ -38,7 +38,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=8">
+<link rel="stylesheet" href="styles.css?v=10">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
 <script>
@@ -108,52 +108,84 @@
   <!-- ===== RELEVÉ ===== -->
   <section class="view" id="v-releve" data-view="releve"></section>
 
-  <!-- ===== DONNÉES ===== -->
+  <!-- ===== DONNÉES : tableaux de bord (direction, comptabilité), barre de navigation latérale ===== -->
   <section class="view" id="v-donnees" data-view="donnees" hidden>
-    <div class="head glass" data-st>
-      <div class="txt"><span class="label">Données</span><h1 style="margin-top:8px">Décider à la clôture du 30</h1>
-        <p>Après le relevé de fin de mois : vers quelles cuves orienter les prochains camions, et lesquelles passent sous leur seuil.</p></div>
-    </div>
-    <div class="panel glass" data-st id="dReapproPanel">
-      <div class="panel-h">
-        <div><h2>Où livrer le prochain camion</h2><p id="dReapproSous"></p></div>
-        <div class="btn-row"><div class="seg glass glide" id="dReapproProd" aria-label="Produit"></div></div>
-      </div>
-      <div class="pchips rea-syn" id="dReapproSyn"></div>
-      <div class="table-wrap" id="dReappro"></div>
-      <div id="dReapproReg"></div>
-    </div>
-    <div class="panel glass" data-st>
-      <div class="panel-h"><div><h2>État des dépôts</h2><p>Le relevé du mois est-il fait ? Dernier relevé de chaque dépôt, stock en cuve et taux de remplissage. <span id="dFreqTxt"></span></p></div><div id="dFreq"></div></div>
-      <div class="depots" id="dEtat"></div>
-    </div>
-    <div class="panel glass hist" data-st id="dHist">
-      <button type="button" class="hist-t" id="dHistBtn" aria-expanded="false" aria-controls="dHistCorps">
-        <span><h2>Historique des stocks</h2><span class="s">Courbes, remplissage, écarts d'un relevé à l'autre, consommation interne : pour comprendre, pas pour décider.</span></span>
-        <svg class="i chev" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button>
-      <div class="hist-c" id="dHistCorps" hidden>
-        <div class="btn-row" style="margin-top:18px"><div class="seg glass glide" id="dPeriode" aria-label="Période"></div></div>
-        <div class="sub-p">
-          <div class="panel-h">
-            <div><h2>Évolution des stocks</h2><p id="dEvoSous"></p></div>
-            <div class="btn-row"><div class="seg glass glide" id="dDepot" aria-label="Dépôt"></div><div class="seg glass glide" id="dVue" aria-label="Angle de lecture"></div></div>
-          </div>
-          <div class="chart-box"><canvas id="chartEvo" aria-label="Évolution des stocks"></canvas></div>
-          <div class="empty" id="dEvoVide" hidden><span class="ic"><svg class="i" viewBox="0 0 24 24"><path d="M4 19h16M6 15l4-4 3 3 5-6"/></svg></span><h3>Pas encore de courbe</h3><p>La courbe apparaît dès deux relevés enregistrés sur la période.</p></div>
+    <div class="dash">
+      <!-- Ordinateur : barre latérale d'icônes (titre au survol). Mobile : bouton qui ouvre un panneau défilant. -->
+      <nav class="rail glass" id="dRail" aria-label="Tableaux de bord"></nav>
+      <div class="dash-c">
+        <button type="button" class="dash-m glass" id="dMenuBtn" aria-haspopup="dialog" aria-controls="dSheet" aria-expanded="false"></button>
+        <div class="head glass" data-st id="dHead">
+          <div class="txt"><span class="label" id="dHeadLabel">Tableau de bord</span><h1 style="margin-top:8px" id="dHeadTitre"></h1><p id="dHeadSous"></p></div>
+          <div class="btn-row" id="dHeadAct"></div>
         </div>
-        <div class="grid2">
-          <div class="sub-p">
+
+        <!-- Direction · Livraisons -->
+        <div class="board" data-board="livraisons" hidden>
+          <div class="panel glass" data-st id="dReapproPanel">
+            <div class="panel-h">
+              <div><h2>Classement des cuves</h2><p id="dReapproSous"></p></div>
+              <div class="btn-row"><div class="seg glass glide" id="dReapproProd" aria-label="Produit"></div></div>
+            </div>
+            <div class="pchips rea-syn" id="dReapproSyn"></div>
+            <div class="table-wrap" id="dReappro"></div>
+          </div>
+        </div>
+
+        <!-- Direction · Dépôts -->
+        <div class="board" data-board="depots" hidden>
+          <div class="panel glass" data-st>
+            <div class="panel-h"><div><h2>Relevé du mois</h2><p>Dernier relevé de chaque dépôt, stock en cuve et taux de remplissage. <span id="dFreqTxt"></span></p></div><div id="dFreq"></div></div>
+            <div class="depots" id="dEtat"></div>
+          </div>
+          <div class="panel glass" data-st>
             <div class="panel-h"><div><h2>Remplissage des cuves</h2><p id="dRempSous"></p></div></div>
             <div class="remp" id="dRemp"></div>
           </div>
-          <div class="sub-p">
+        </div>
+
+        <!-- Direction · Tendances -->
+        <div class="board" data-board="tendances" hidden>
+          <div class="panel glass" data-st>
+            <div class="panel-h">
+              <div><h2>Évolution des stocks</h2><p id="dEvoSous"></p></div>
+              <div class="btn-row"><div class="seg glass glide" id="dPeriode" aria-label="Période"></div></div>
+            </div>
+            <div class="btn-row filt"><div class="seg glass glide" id="dDepot" aria-label="Dépôt"></div><div class="seg glass glide" id="dVue" aria-label="Angle de lecture"></div></div>
+            <div class="chart-box"><canvas id="chartEvo" aria-label="Évolution des stocks"></canvas></div>
+            <div class="empty" id="dEvoVide" hidden><span class="ic"><svg class="i" viewBox="0 0 24 24"><path d="M4 19h16M6 15l4-4 3 3 5-6"/></svg></span><h3>Pas encore de courbe</h3><p>La courbe apparaît dès deux relevés enregistrés sur la période.</p></div>
+          </div>
+          <div class="panel glass" data-st>
             <div class="panel-h"><div><h2>D'un relevé à l'autre</h2><p id="dVarSous"></p></div></div>
             <div class="vars" id="dVar"></div>
           </div>
         </div>
-        <div class="sub-p" id="dConsoPanel">
-          <div class="panel-h"><div><h2>Consommation interne, additif et prix moyen</h2><p>Valeurs notées sur les fiches, par relevé, sur la période choisie.</p></div></div>
-          <div class="table-wrap" id="dConso"></div>
+
+        <!-- Comptabilité · Clôture -->
+        <div class="board" data-board="cloture" hidden>
+          <div class="panel glass" data-st>
+            <div class="panel-h">
+              <div><h2 id="dClotTitre">Stock de clôture</h2><p id="dClotSous"></p></div>
+              <div class="btn-row"><label class="field sel-mois"><span class="sr">Mois de clôture</span><select class="in" id="dClotMois" aria-label="Mois de clôture"></select></label>
+                <button type="button" class="btn ghost sm mag" id="dClotCsv"><svg class="i" viewBox="0 0 24 24"><path d="M12 4v12M7 11l5 5 5-5"/><path d="M4 20h16"/></svg>Export CSV</button></div>
+            </div>
+            <div id="dClotEtat"></div>
+            <div class="kpis" id="dClotKpi"></div>
+            <div class="table-wrap" id="dClot"></div>
+          </div>
+        </div>
+
+        <!-- Comptabilité · Consommation interne -->
+        <div class="board" data-board="conso" hidden>
+          <div class="panel glass" data-st id="dConsoPanel">
+            <div class="panel-h">
+              <div><h2>Consommation interne, additif et prix moyen</h2><p id="dConsoSous"></p></div>
+              <div class="btn-row"><button type="button" class="btn ghost sm mag" id="dConsoCsv"><svg class="i" viewBox="0 0 24 24"><path d="M12 4v12M7 11l5 5 5-5"/><path d="M4 20h16"/></svg>Export CSV</button></div>
+            </div>
+            <div class="btn-row filt"><div class="seg glass glide" id="dConsoPer" aria-label="Période"></div><div class="seg glass glide" id="dConsoDep" aria-label="Dépôt"></div></div>
+            <div class="kpis" id="dConsoKpi"></div>
+            <div class="table-wrap" id="dConso"></div>
+          </div>
         </div>
       </div>
     </div>
@@ -253,6 +285,9 @@
   </div>
 </div>
 
+<!-- Mobile : panneau des tableaux de bord de l'onglet Données (hors de <main> pour passer au-dessus des barres) -->
+<div class="sheet-ov" id="dSheetOv" hidden></div>
+<div class="sheet glass" id="dSheet" role="dialog" aria-modal="true" aria-label="Tableaux de bord" hidden></div>
 <div class="overlay" id="depotOverlay" hidden>
   <div class="modal wide glass" role="dialog" aria-modal="true" aria-labelledby="depTitre">
     <div class="mhead"><div><span class="label" id="depLabel">Dépôt</span><h2 id="depTitre" style="margin-top:6px"></h2><p id="depSous"></p></div>
@@ -285,9 +320,9 @@
   </div>
 </div>
 
-<script src="js/config.js?v=8"></script>
+<script src="js/config.js?v=10"></script>
 <script src="js/alx.js?v=1"></script>
 <script src="js/pdf.js?v=3"></script>
-<script src="js/app.js?v=6"></script>
+<script src="js/app.js?v=8"></script>
 </body>
 </html>

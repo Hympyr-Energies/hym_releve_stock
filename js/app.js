@@ -45,7 +45,9 @@ const I = {
   depot: '<path d="M3.5 20V9.5L12 4l8.5 5.5V20"/><path d="M8 20v-6h8v6M8 17h8"/>',
   up: '<path d="m6 15 6-6 6 6"/>',
   dn: '<path d="m6 9 6 6 6-6"/>',
-  undo: '<path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/>'
+  undo: '<path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/>',
+  ledger: '<rect x="4.5" y="3.5" width="15" height="17" rx="2.5"/><path d="M9 3.5v17M12.5 8h3.5M12.5 12h3.5M12.5 16h2"/>',
+  euro: '<path d="M17.5 6.5A6.5 6.5 0 1 0 17.5 17.5"/><path d="M4.5 10.5h9M4.5 13.5h9"/>'
 };
 const ic = (n, c = 'i') => `<svg class="${c}" viewBox="0 0 24 24" aria-hidden="true">${I[n] || ''}</svg>`;
 
@@ -56,7 +58,7 @@ const S = {
   user: null, email: '', nom: '', role: null, admin: false, saisie: false,
   fiches: [], depots: [], releves: [], journal: [], frequence: 'mensuel', sql27: true,
   tab: 'releve', depot: store.get('rs-depot', 1), date: aujourdhui(), form: {}, alx: {}, par: '', commentaire: '', edit: null, apres: null, envoi: false,
-  d: { periode: store.get('rs-d-periode', null), depot: store.get('rs-d-depot', 'tous'), vue: store.get('rs-d-vue', 'produit'), prodRea: store.get('rs-d-rea', 'tous'), hist: store.get('rs-d-hist', false) },
+  d: { periode: store.get('rs-d-periode', null), depot: store.get('rs-d-depot', 'tous'), vue: store.get('rs-d-vue', 'produit'), prodRea: store.get('rs-d-rea', 'tous'), board: store.get('rs-d-board', 'livraisons'), mois: null },
   reappro: { volume: 30, seuilPct: 20, sql30: false }, camions: [], sql34: true,
   archDepot: 'tous', archAnnee: 'tout', archDate: null, histFiltre: 'tout'
 };
@@ -107,7 +109,7 @@ document.addEventListener('pointerdown', e => { const b = e.target.closest('.btn
 let toastT; function toast(m, i = 'check') { const t = $('#toast'); t.innerHTML = ic(i) + `<span>${esc(m)}</span>`; t.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), 3600); }
 
 function syncTheme() { $('#themeBtn').setAttribute('aria-label', root.dataset.theme === 'dark' ? 'Passer en mode clair' : 'Passer en mode sombre'); }
-function setTheme(next) { const apply = () => { root.dataset.theme = next; store.set('hy-theme', next); syncTheme(); if (S.tab === 'donnees') renderEvo(); };
+function setTheme(next) { const apply = () => { root.dataset.theme = next; store.set('hy-theme', next); syncTheme(); if (S.tab === 'donnees' && S.d.board === 'tendances') renderEvo(); };
   if (!document.startViewTransition || RM) { root.classList.add('soft-swap'); apply(); setTimeout(() => root.classList.remove('soft-swap'), 760); return; }
   const vt = document.startViewTransition(apply);
   vt.ready.then(() => { const r = Math.hypot(innerWidth, innerHeight); root.animate({ clipPath: ['circle(0px at 100% 0%)', `circle(${r}px at 100% 0%)`] }, { duration: 950, easing: 'cubic-bezier(.65,0,.35,1)', pseudoElement: '::view-transition-new(root)' }); }).catch(() => {});
@@ -406,13 +408,99 @@ async function changerFrequence(k) {
   if (error) { S.frequence = avant; caleFrequence(); renderDonnees(); toast(error.message || 'Rythme non enregistré', 'alert'); return; }
   toast(`Rythme de relevé : ${FREQUENCES[k].libelle.toLowerCase()}`); chargerJournal();
 }
+/* =====================================================================
+   TABLEAUX DE BORD (07/12/2026) : une question de décision par tableau, deux publics.
+   Direction : livraisons, dépôts, tendances. Comptabilité : clôture du mois, consommation interne.
+   Navigation : barre latérale d'icônes (ordinateur), panneau défilant (mobile).
+   ===================================================================== */
+const BOARDS = [
+  { k: 'livraisons', g: 'direction', i: 'truck', t: 'Livraisons', q: 'Où livrer le prochain camion ?', p: 'Après le relevé du 30 : les cuves classées de la plus urgente à la moins urgente, et le nombre de camions complets que chacune peut recevoir.' },
+  { k: 'depots', g: 'direction', i: 'depot', t: 'Dépôts', q: 'Tous les dépôts ont-ils fait leur relevé ?', p: 'Quel dépôt relancer, et quelles cuves sont basses. Touchez un dépôt pour ne voir que ses cuves.' },
+  { k: 'tendances', g: 'direction', i: 'chart', t: 'Tendances', q: 'Comment évoluent nos stocks ?', p: 'La tendance sur plusieurs mois pour anticiper les achats, et ce qui a bougé depuis le relevé précédent.' },
+  { k: 'cloture', g: 'compta', i: 'ledger', t: 'Clôture', q: 'Quel stock retenir à la clôture du mois ?', p: 'Stock de fin de mois par dépôt et par produit, en litres, comparé au mois précédent. Exportable pour la comptabilité.' },
+  { k: 'conso', g: 'compta', i: 'euro', t: 'Conso interne', q: 'Combien coûte la consommation interne ?', p: 'Litres notés sur les fiches, prix moyen et valeur (litres × prix moyen), relevé par relevé. Exportable.' }
+];
+const GROUPES = [['direction', 'Direction', 'Direction'], ['compta', 'Comptabilité', 'Compta']];
+const board = () => BOARDS.find(b => b.k === S.d.board) || BOARDS[0];
 function renderDonnees() {
-  renderFrequence();
   if (S.d.depot !== 'tous' && !fiche(S.d.depot)) S.d.depot = 'tous';
-  renderReappro();
-  $('#dHistBtn').onclick = () => ouvrirHist(!S.d.hist);
-  renderEtat();
-  ouvrirHist(!!S.d.hist, true);
+  if (!BOARDS.some(b => b.k === S.d.board)) S.d.board = 'livraisons';
+  renderRail(); renderMenuMobile();
+  $$('#v-donnees .board').forEach(b => b.hidden = b.dataset.board !== S.d.board);
+  renderHead(); renderBoard(S.d.board);
+}
+/* Barre latérale : icône seule ; au survol, le fond se déploie, l'icône grossit, le titre apparaît ; fond « magnétique » */
+function renderRail() {
+  const r = $('#dRail');
+  r.innerHTML = GROUPES.map(([g, , court]) => `<div class="rail-g" role="group" aria-label="${esc(court)}"><span class="rail-cap" aria-hidden="true">${esc(court)}</span>
+    ${BOARDS.filter(b => b.g === g).map(b => `<button type="button" class="rail-i mag" data-board="${b.k}" aria-label="${esc(b.t)}"><span class="rail-bg"></span><span class="rail-ic">${ic(b.i)}</span><span class="rail-t">${esc(b.t)}</span></button>`).join('')}</div>`).join('');
+  // largeur du titre, pour que le fond se déploie exactement jusqu'au bout du texte
+  requestAnimationFrame(() => $$('.rail-i', r).forEach(b => b.style.setProperty('--tw', $('.rail-t', b).scrollWidth + 'px')));
+  r.onclick = e => { const b = e.target.closest('[data-board]'); if (b) allerBoard(b.dataset.board); };
+  majNavBoards();
+}
+function majNavBoards() {
+  $$('#dRail .rail-i').forEach(b => { const on = b.dataset.board === S.d.board; b.classList.toggle('on', on); b.setAttribute('aria-current', on ? 'page' : 'false'); });
+  const b = board(), grp = GROUPES.find(g => g[0] === b.g)[1];
+  $('#dMenuBtn').innerHTML = `<span class="dm-ic">${ic(b.i)}</span><span class="dm-t"><small>${esc(grp)}</small><b>${esc(b.t)}</b></span><span class="dm-ch">Changer${ic('dn')}</span>`;
+  $$('#dSheet .sh-i').forEach(x => { const on = x.dataset.board === S.d.board; x.classList.toggle('on', on); x.setAttribute('aria-current', on ? 'page' : 'false'); });
+}
+/* Mobile : bouton du tableau en cours, qui ouvre un panneau défilant depuis le bas */
+function renderMenuMobile() {
+  const sh = $('#dSheet');
+  sh.innerHTML = `<div class="sh-h"><span class="sh-grip" aria-hidden="true"></span><b>Tableaux de bord</b><button type="button" class="icon-btn sm" data-sh-close aria-label="Fermer">${ic('x')}</button></div>
+    <div class="sh-l">${GROUPES.map(([g, lib]) => `<div class="sh-g"><span class="sh-cap">${esc(lib)}</span>${BOARDS.filter(b => b.g === g).map(b => `<button type="button" class="sh-i tile" data-board="${b.k}"><span class="dm-ic">${ic(b.i)}</span><span><b>${esc(b.t)}</b><small>${esc(b.q)}</small></span>${ic('check', 'i sh-ok')}</button>`).join('')}</div>`).join('')}</div>`;
+  sh.onclick = e => { if (e.target.closest('[data-sh-close]')) { fermerSheet(); return; } const b = e.target.closest('[data-board]'); if (b) allerBoard(b.dataset.board); };
+  $('#dSheetOv').onclick = fermerSheet;
+  $('#dMenuBtn').onclick = ouvrirSheet;
+  majNavBoards();
+}
+function ouvrirSheet() {
+  const sh = $('#dSheet'), ov = $('#dSheetOv'); if (!sh.hidden) return;
+  lastFocus = document.activeElement; ov.hidden = false; sh.hidden = false; root.classList.add('sheet-open'); $('#dMenuBtn').setAttribute('aria-expanded', 'true');
+  ov.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 260, easing: EASE });
+  sh.animate([{ transform: 'translateY(100%)' }, { transform: 'none' }], { duration: RM ? 120 : 460, easing: EASE });
+  const on = $('.sh-i.on', sh); if (on) on.scrollIntoView({ block: 'nearest' });
+  setTimeout(() => (on || $('.sh-i', sh)).focus({ preventScroll: true }), 80);
+}
+function fermerSheet() {
+  const sh = $('#dSheet'), ov = $('#dSheetOv'); if (sh.hidden) return;
+  root.classList.remove('sheet-open'); $('#dMenuBtn').setAttribute('aria-expanded', 'false');
+  ov.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 220, easing: EASE, fill: 'forwards' }).finished.then(() => { ov.hidden = true; ov.getAnimations().forEach(a => a.cancel()); }, () => {});
+  sh.animate([{ transform: 'none' }, { transform: 'translateY(100%)' }], { duration: RM ? 100 : 300, easing: 'cubic-bezier(.4,0,1,1)', fill: 'forwards' }).finished.then(() => { sh.hidden = true; sh.getAnimations().forEach(a => a.cancel()); }, () => {});
+  if (lastFocus && lastFocus.focus) lastFocus.focus({ preventScroll: true });
+}
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#dSheet').hidden) { e.stopPropagation(); fermerSheet(); } }, true);
+function renderHead() {
+  const b = board(), grp = GROUPES.find(g => g[0] === b.g)[1];
+  $('#dHeadLabel').textContent = `Tableau de bord · ${grp}`; $('#dHeadTitre').textContent = b.q; $('#dHeadSous').textContent = b.p;
+}
+/* Changement de tableau : l'ancien s'efface, le nouveau arrive en cascade ; des clics rapprochés n'appliquent que le dernier. */
+let boardJob = 0;
+function allerBoard(k) {
+  if (!BOARDS.some(b => b.k === k)) return;
+  const avant = S.d.board; fermerSheet();
+  if (k === avant) return;
+  S.d.board = k; store.set('rs-d-board', k); majNavBoards();
+  const job = ++boardJob, anc = $(`#v-donnees .board[data-board="${avant}"]`), neu = $(`#v-donnees .board[data-board="${k}"]`), head = $('#dHead');
+  const montrer = () => {
+    if (job !== boardJob) return;
+    $$('#v-donnees .board').forEach(b => { b.getAnimations().forEach(a => a.cancel()); b.hidden = b !== neu; });
+    head.getAnimations().forEach(a => a.cancel());
+    renderHead(); renderBoard(k);
+    if (!RM) head.animate([{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }], { duration: 420, easing: EASE });
+    stagger(neu);
+    const v = $('#v-donnees').getBoundingClientRect().top + scrollY - 100; if (scrollY > v + 40) scrollTo({ top: Math.max(0, v), behavior: RM ? 'auto' : 'smooth' });
+  };
+  if (RM || !anc || anc.hidden) { montrer(); return; }
+  Promise.all([anc, head].map(e => e.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateY(6px)' }], { duration: 170, easing: 'cubic-bezier(.4,0,1,1)', fill: 'forwards' }).finished.catch(() => {}))).then(montrer);
+}
+function renderBoard(k) {
+  if (k === 'livraisons') renderReappro();
+  else if (k === 'depots') { renderFrequence(); renderEtat(); renderRemplissage(); }
+  else if (k === 'tendances') renderTendances();
+  else if (k === 'cloture') renderCloture();
+  else if (k === 'conso') renderConso();
 }
 /* Fondu doux : les blocs s'effacent, se mettent à jour, puis reviennent en cascade (aucun changement brutal) */
 function fondu(els, maj) {
@@ -422,10 +510,14 @@ function fondu(els, maj) {
     .then(() => { maj(); els.forEach((e, i) => { e.getAnimations().forEach(a => a.cancel()); e.animate([{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }], { duration: 460, delay: i * 50, easing: EASE, fill: 'backwards' }); }); });
 }
 let fonduJob = 0;
+/* Mise à jour douce du tableau affiché après un filtre (dépôt, période) */
 function renderDonneesCorps(doux) {
-  if (doux) { const j = ++fonduJob; fondu(['#dEtat', '#dRemp', '#dVar', '#dConso', '#dRempSous', '#dVarSous'].map(s => $(s)), () => { if (j === fonduJob) renderDonneesCorps(); }); return; }
-  renderEtat();
-  if (S.d.hist) renderHistDonnees();
+  const k = S.d.board, blocs = { depots: ['#dEtat', '#dRemp', '#dRempSous'], tendances: ['#dVar', '#dVarSous'], conso: ['#dConso', '#dConsoKpi', '#dConsoSous'] }[k];
+  if (!blocs) { renderBoard(k); return; }
+  const maj = () => { if (k === 'depots') { renderEtat(); renderRemplissage(); } else if (k === 'tendances') { renderEvo(); renderVariations(); } else renderConsoCorps(); };
+  if (!doux) { maj(); return; }
+  if (k === 'tendances') renderEvo();
+  const j = ++fonduJob; fondu(blocs.map(s => $(s)), () => { if (j === fonduJob) { if (k === 'tendances') renderVariations(); else maj(); } });
 }
 /* Taux de remplissage d'un relevé : stock en cuve / capacité connue (cuves et cuves reliées) */
 function tauxReleve(r) {
@@ -438,11 +530,7 @@ function tauxReleve(r) {
    Mensuel (fin de mois) : un relevé fait entre le 26 et le 5 du mois suivant compte pour la clôture du mois ;
    vert si la dernière clôture attendue est relevée (mois précédent, ou mois en cours à partir du 26), orange avec un mois de retard, rouge au-delà. */
 const MOIS_FR = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
-function moisCloture(iso) {
-  const [a, m, j] = iso.split('-').map(Number);
-  const k = a * 12 + (m - 1);
-  return j <= 5 ? k - 1 : k;
-}
+const moisCloture = iso => C.moisCloture(iso);
 function fraicheur(iso) {
   const t = aujourdhui();
   if (S.frequence === 'hebdomadaire') { const n = ecartJours(iso, t); return n <= 7 ? 'ok' : n <= 14 ? 'warn' : 'err'; }
@@ -467,7 +555,7 @@ function renderEtat() {
 function couleursTheme() {
   const dark = root.dataset.theme === 'dark';
   return { dark, txt: dark ? 'rgba(245,244,240,.72)' : '#5B636A', grid: dark ? 'rgba(255,255,255,.08)' : 'rgba(29,34,38,.08)',
-    tip: { backgroundColor: dark ? '#0d1f17' : '#073D27', titleFont: { family: 'Poppins', weight: '600' }, bodyFont: { family: 'Poppins' }, padding: 12, cornerRadius: 12 } };
+    tip: { backgroundColor: dark ? '#0d1f17' : '#073D27', titleFont: { family: "'Poppins', system-ui, sans-serif", weight: '600' }, bodyFont: { family: "'Poppins', system-ui, sans-serif" }, padding: 12, cornerRadius: 12 } };
 }
 const COUL_DEPOTS = ['#073D27', '#28CB88', '#1E5FB4', '#E07A12', '#C62828', '#7A4A24', '#6A3D9A'];
 /* Séries de la courbe, selon le dépôt et l'angle choisis. Points : { t, y (litres), r (relevé) } */
@@ -503,10 +591,10 @@ function renderEvo() {
     pointRadius: s.pts.length > 45 ? 0 : 3.5, pointHoverRadius: 6, data: s.pts.map(p => ({ x: p.t, y: p.y / 1000, note: p.note })) }));
   const cfg = { type: 'line', data: { datasets },
     options: { responsive: true, maintainAspectRatio: false, animation: { duration: RM ? 0 : 700, easing: 'easeOutQuart' }, interaction: { mode: 'nearest', axis: 'x', intersect: false },
-      plugins: { legend: { display: true, position: 'bottom', labels: { color: T.txt, usePointStyle: true, pointStyle: 'circle', boxWidth: 8, font: { family: 'Poppins', size: 12 } } },
+      plugins: { legend: { display: true, position: 'bottom', labels: { color: T.txt, usePointStyle: true, pointStyle: 'circle', boxWidth: 8, boxHeight: 8, padding: 18, font: { family: "'Poppins', system-ui, sans-serif", size: 12 } } },
         tooltip: { ...T.tip, callbacks: { title: it => new Date(it[0].parsed.x).toLocaleDateString('fr-FR'), label: c => ` ${c.dataset.label} : ${C.litresArrondis(c.parsed.y * 1000)} L`, afterBody: it => { const n = it[0].raw.note; return n ? [n] : []; } } } },
-      scales: { x: { type: 'linear', min: t0, max: t1, grid: { display: false }, ticks: { color: T.txt, font: { family: 'Poppins', size: 12 }, maxTicksLimit: 8, maxRotation: 0, callback: v => dateCourte(v, an) } },
-        y: { beginAtZero: true, grid: { color: T.grid }, border: { display: false }, ticks: { color: T.txt, font: { family: 'Poppins', size: 12 }, callback: v => C.m3(v * 1000) + ' m³' } } } } };
+      scales: { x: { type: 'linear', min: t0, max: t1, grid: { display: false }, ticks: { color: T.txt, font: { family: "'Poppins', system-ui, sans-serif", size: 12 }, maxTicksLimit: 8, maxRotation: 0, callback: v => dateCourte(v, an) } },
+        y: { beginAtZero: true, grid: { color: T.grid }, border: { display: false }, ticks: { color: T.txt, font: { family: "'Poppins', system-ui, sans-serif", size: 12 }, callback: v => C.m3(v * 1000) + ' m³' } } } } };
   if (chEvo) { chEvo.data = cfg.data; chEvo.options = cfg.options; chEvo.update(); } else chEvo = new Chart($('#chartEvo'), cfg);
 }
 function barreRemp(x) {
@@ -551,15 +639,104 @@ function varLigne(titre, sous, d, coul) {
   return `<div class="var-l">${coul ? `<i class="dot" style="background:${coul}"></i>` : ''}<div><b>${esc(titre)}</b><span class="s">${esc(sous)}</span></div>
     <span class="delta ${cls}">${d > 0 ? '+' : d < 0 ? '−' : ''}${C.litresArrondis(Math.abs(d))} L</span></div>`;
 }
+/* ---------- Tendances : filtres partagés (période, dépôt, angle) ---------- */
+function renderTendances() {
+  seg($('#dPeriode'), PERIODES.map(p => [p[0], p[1]]), S.d.periode, k => { S.d.periode = k; store.set('rs-d-periode', k); renderEvo(); });
+  seg($('#dDepot'), [['tous', 'Tous'], ...S.fiches.map(f => [f.code, f.court])], S.d.depot, k => { S.d.depot = k === 'tous' ? 'tous' : +k; store.set('rs-d-depot', S.d.depot); majVues(); renderDonneesCorps(true); });
+  majVues(); renderEvo(); renderVariations();
+}
+function majVues() {
+  const vues = S.d.depot === 'tous' ? [['produit', 'Par produit'], ['depot', 'Par dépôt']] : [['produit', 'Par produit'], ['cuve', 'Par cuve']];
+  if (!vues.some(v => v[0] === S.d.vue)) S.d.vue = 'produit';
+  seg($('#dVue'), vues, S.d.vue, k => { S.d.vue = k; store.set('rs-d-vue', k); renderEvo(); });
+}
+
+/* ---------- Comptabilité : téléchargement CSV ---------- */
+function telecharger(nom, texte) {
+  const url = URL.createObjectURL(new Blob([texte], { type: 'text/csv;charset=utf-8' })), a = document.createElement('a');
+  a.href = url; a.download = nom; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 2000);
+  toast(`${nom} téléchargé`, 'down');
+}
+const kpi = (lib, val, sous, cls = '') => `<div class="kpi tile ${cls}"><span class="s">${esc(lib)}</span><b>${val}</b>${sous ? `<span class="s">${sous}</span>` : ''}</div>`;
+const capit = t => t.charAt(0).toUpperCase() + t.slice(1);
+const deltaHTML = d => d === null ? '<span class="s">—</span>' : `<span class="delta ${d > 0 ? 'up' : d < 0 ? 'down' : 'eq'}">${d > 0 ? '+' : d < 0 ? '−' : ''}${C.litresArrondis(Math.abs(d))} L</span>`;
+
+/* ---------- Comptabilité : stock de clôture du mois ---------- */
+function renderCloture() {
+  const mois = C.moisDisponibles(S.releves), sel = $('#dClotMois');
+  sel.closest('.btn-row').hidden = !mois.length;
+  if (!mois.length) { $('#dClotTitre').textContent = 'Stock de clôture'; $('#dClotSous').textContent = ''; $('#dClotEtat').innerHTML = $('#dClotKpi').innerHTML = '';
+    $('#dClot').innerHTML = `<div class="empty"><span class="ic">${ic('ledger')}</span><h3>Aucune clôture</h3><p>Le stock de clôture apparaît dès le premier relevé de fin de mois.</p></div>`; return; }
+  if (!mois.includes(S.d.mois)) S.d.mois = mois[0];
+  sel.innerHTML = mois.map(k => `<option value="${k}" ${k === S.d.mois ? 'selected' : ''}>${esc(capit(C.libelleMois(k)))}</option>`).join('');
+  sel.onchange = () => { S.d.mois = +sel.value; const j = ++fonduJob; fondu(['#dClot', '#dClotKpi', '#dClotEtat', '#dClotSous', '#dClotTitre'].map(x => $(x)), () => { if (j === fonduJob) renderClotureCorps(); }); };
+  $('#dClotCsv').onclick = exporterCloture;
+  renderClotureCorps();
+}
+function donneesCloture() {
+  const c = C.cloture(S.fiches, S.releves, S.d.mois), p = C.cloture(S.fiches, S.releves, S.d.mois - 1);
+  const prods = C.ORDRE_PRODUITS.filter(x => c.totaux[x] || p.totaux[x]);
+  return { c, p, prods, avecP: p.lignes.some(l => l.releve) };
+}
+function renderClotureCorps() {
+  const { c, p, prods, avecP } = donneesCloture(), nom = capit(C.libelleMois(S.d.mois)), nOk = c.lignes.length - c.manquants.length;
+  $('#dClotTitre').textContent = `Stock de clôture · ${nom}`;
+  $('#dClotSous').textContent = 'En litres, cuves et camions compris. Pour chaque dépôt : le relevé qui compte pour ce mois (fait entre le 26 et le 5 du mois suivant), le plus récent s\'il y en a plusieurs.';
+  $('#dClotEtat').innerHTML = c.complet
+    ? `<div class="tile note-ok">${ic('check')}<div><b>Clôture complète</b><span>Les ${c.lignes.length} dépôts actifs ont un relevé pour ${esc(C.libelleMois(S.d.mois))}.</span></div></div>`
+    : `<div class="tile note-ro">${ic('alert')}<div><b>Clôture incomplète : ${c.manquants.length} dépôt${c.manquants.length > 1 ? 's' : ''} sans relevé</b><span>${esc(c.manquants.map(f => f.nom).join(', '))}. Leur stock n'est pas compté dans le total : à relever avant de retenir ce chiffre.</span></div></div>`;
+  const dTot = avecP ? c.total - p.total : null;
+  $('#dClotKpi').innerHTML = kpi('Stock total à la clôture', `${C.litresArrondis(c.total)} L`, `soit ${C.m3(c.total)} m³`)
+    + kpi(`Variation depuis ${C.libelleMois(S.d.mois - 1)}`, avecP ? `${dTot > 0 ? '+' : dTot < 0 ? '−' : ''}${C.litresArrondis(Math.abs(dTot))} L` : '—', avecP && p.total ? `${dTot >= 0 ? '+' : '−'}${Math.abs(dTot / p.total * 100).toLocaleString('fr-FR', { maximumFractionDigits: 1 })} %` : 'pas de clôture précédente', avecP ? (dTot < 0 ? 'down' : dTot > 0 ? 'up' : '') : '')
+    + kpi('Dépôts relevés', `${nOk} / ${c.lignes.length}`, c.complet ? 'clôture complète' : 'clôture incomplète', c.complet ? 'ok' : 'warn');
+  if (!prods.length) { $('#dClot').innerHTML = `<p class="muted" style="padding:8px 4px">Aucun stock relevé pour ce mois.</p>`; return; }
+  const th = prods.map(x => `<th class="r"><i class="dot" style="background:${C.PRODUITS[x].couleur}"></i>${esc(C.PRODUITS[x].court)}</th>`).join('');
+  const lp = code => (p.lignes.find(l => l.fiche.code === code) || {});
+  $('#dClot').innerHTML = `<table class="g t-clot"><thead><tr><th>Dépôt</th>${th}<th class="r">Total</th><th class="r">Variation</th></tr></thead><tbody>
+    ${c.lignes.map(l => { const pr = lp(l.fiche.code); return `<tr class="${l.releve ? '' : 'manq'}"><td><b>${esc(l.fiche.court)}</b><span class="s">${l.releve ? 'relevé du ' + C.dateFr(l.releve.date_stock) : 'aucun relevé pour ce mois'}</span></td>
+      ${prods.map(x => `<td class="r num">${l.releve ? (l.totaux[x] ? C.litresArrondis(l.totaux[x]) : '<span class="s">—</span>') : ''}</td>`).join('')}
+      <td class="r num"><b>${l.releve ? C.litresArrondis(l.total) : '—'}</b></td><td class="r num">${l.releve && pr.releve ? deltaHTML(l.total - pr.total) : '<span class="s">—</span>'}</td></tr>`; }).join('')}</tbody>
+    <tfoot><tr><td><b>Total</b><span class="s">${nOk} dépôt${nOk > 1 ? 's' : ''}</span></td>${prods.map(x => `<td class="r num"><b>${C.litresArrondis(c.totaux[x] || 0)}</b>${avecP ? deltaHTML((c.totaux[x] || 0) - (p.totaux[x] || 0)) : ''}</td>`).join('')}
+      <td class="r num"><b>${C.litresArrondis(c.total)}</b></td><td class="r num">${deltaHTML(dTot)}</td></tr></tfoot></table>`;
+}
+function exporterCloture() {
+  const { c, p, prods, avecP } = donneesCloture(), k = S.d.mois, mm = String(((k % 12) + 12) % 12 + 1).padStart(2, '0'), an = Math.floor(k / 12);
+  const lp = code => (p.lignes.find(l => l.fiche.code === code) || {});
+  const rows = [[`Stock de clôture ${C.libelleMois(k)} (litres, cuves et camions)`], [c.complet ? 'Clôture complète' : `Clôture incomplète : sans relevé ${c.manquants.map(f => f.nom).join(', ')}`], [],
+    ['N° dépôt', 'Dépôt', 'Date du relevé', ...prods.map(x => C.PRODUITS[x].nom), 'Total (L)', `Variation depuis ${C.libelleMois(k - 1)} (L)`],
+    ...c.lignes.map(l => [l.fiche.code, l.fiche.nom, l.releve ? C.dateFr(l.releve.date_stock) : 'aucun relevé', ...prods.map(x => l.releve && l.totaux[x] ? Math.round(l.totaux[x]) : null), l.releve ? Math.round(l.total) : null, l.releve && lp(l.fiche.code).releve ? Math.round(l.total - lp(l.fiche.code).total) : null]),
+    ['', 'Total', '', ...prods.map(x => Math.round(c.totaux[x] || 0)), Math.round(c.total), avecP ? Math.round(c.total - p.total) : null]];
+  telecharger(`cloture_stock_${an}-${mm}.csv`, C.csv(rows));
+}
+
+/* ---------- Comptabilité : consommation interne valorisée ---------- */
 function renderConso() {
+  seg($('#dConsoPer'), PERIODES.map(p => [p[0], p[1]]), S.d.periode, k => { S.d.periode = k; store.set('rs-d-periode', k); renderDonneesCorps(true); });
+  seg($('#dConsoDep'), [['tous', 'Tous'], ...S.fiches.map(f => [f.code, f.court])], S.d.depot, k => { S.d.depot = k === 'tous' ? 'tous' : +k; store.set('rs-d-depot', S.d.depot); renderDonneesCorps(true); });
+  $('#dConsoCsv').onclick = exporterConso;
+  renderConsoCorps();
+}
+function consoRows() {
   const debut = fenetreDebut();
-  const rs = S.releves.filter(r => (!debut || r.date_stock >= debut) && (S.d.depot === 'tous' || r.depot_code === S.d.depot));
-  const rows = [];
-  rs.forEach(r => r.lignes.forEach(l => { const v = r.valeurs[l.id]; if (l.type === 'divers' && v && (typeof v.litres === 'number' || typeof v.prix === 'number')) rows.push({ r, l, v }); }));
-  $('#dConsoPanel').hidden = !rows.length && !S.releves.some(r => r.lignes.some(l => l.type === 'divers'));
-  $('#dConso').innerHTML = rows.length ? `<table class="g t-conso"><thead><tr><th>Date</th><th>Dépôt</th><th>Ligne</th><th class="r">Litres</th><th class="r">Prix moyen</th></tr></thead><tbody>
-    ${rows.slice(0, 200).map(x => `<tr><td>${C.dateFr(x.r.date_stock)}</td><td>${esc((fiche(x.r.depot_code) || {}).court || x.r.depot_code)}</td><td>${esc(x.l.libelle)}</td><td class="r num">${typeof x.v.litres === 'number' ? C.litres(x.v.litres) : ''}</td><td class="r num">${typeof x.v.prix === 'number' ? C.euros(x.v.prix) + ' €' : ''}</td></tr>`).join('')}</tbody></table>`
-    : `<p class="muted" style="padding:8px 4px">Aucune valeur sur la période.</p>`;
+  return C.consoValorisee(S.releves, r => (!debut || r.date_stock >= debut) && (S.d.depot === 'tous' || r.depot_code === S.d.depot));
+}
+function renderConsoCorps() {
+  const rows = consoRows(), per = (PERIODES.find(p => p[0] === S.d.periode) || [])[1], f = S.d.depot === 'tous' ? null : fiche(S.d.depot);
+  $('#dConsoSous').textContent = `${f ? f.nom : 'Tous les dépôts'} · ${per === 'Tout' ? 'tout l\'historique' : 'sur ' + per}. Valeur = litres × prix moyen (€/L), quand les deux sont notés sur la fiche.`;
+  const val = rows.filter(x => x.valeur !== null), lit = val.reduce((a, x) => a + x.litres, 0), eur = val.reduce((a, x) => a + x.valeur, 0);
+  $('#dConsoKpi').innerHTML = kpi('Valeur de la consommation interne', val.length ? `${C.euros(Math.round(eur * 100) / 100)} €` : '—', `${val.length} relevé${val.length > 1 ? 's' : ''} avec prix moyen`)
+    + kpi('Litres valorisés', val.length ? `${C.litresArrondis(lit)} L` : '—', 'lignes avec prix moyen')
+    + kpi('Prix moyen pondéré', lit ? `${C.euros(Math.round(eur / lit * 10000) / 10000)} €/L` : '—', 'valeur ÷ litres');
+  $('#dConso').innerHTML = rows.length ? `<table class="g t-conso"><thead><tr><th>Date</th><th>Dépôt</th><th>Ligne</th><th class="r">Litres</th><th class="r">Prix moyen</th><th class="r">Valeur</th></tr></thead><tbody>
+    ${rows.slice(0, 300).map(x => `<tr><td>${C.dateFr(x.releve.date_stock)}</td><td>${esc((fiche(x.releve.depot_code) || {}).court || x.releve.depot_code)}</td><td>${esc(x.ligne.libelle)}</td><td class="r num">${x.litres === null ? '' : C.litres(x.litres)}</td><td class="r num">${x.prix === null ? '' : C.euros(x.prix) + ' €'}</td><td class="r num">${x.valeur === null ? '<span class="s">—</span>' : '<b>' + C.euros(x.valeur) + ' €</b>'}</td></tr>`).join('')}</tbody>
+    ${val.length ? `<tfoot><tr><td colspan="3"><b>Total valorisé</b></td><td class="r num"><b>${C.litres(lit)}</b></td><td class="r num">${lit ? C.euros(Math.round(eur / lit * 10000) / 10000) + ' €' : ''}</td><td class="r num"><b>${C.euros(Math.round(eur * 100) / 100)} €</b></td></tr></tfoot>` : ''}</table>`
+    : `<div class="empty"><span class="ic">${ic('euro')}</span><h3>Aucune valeur sur la période</h3><p>Les lignes « consommation interne et divers » des fiches apparaissent ici dès qu'elles sont renseignées.</p></div>`;
+}
+function exporterConso() {
+  const rows = consoRows(), per = (PERIODES.find(p => p[0] === S.d.periode) || [])[1], f = S.d.depot === 'tous' ? null : fiche(S.d.depot);
+  const csv = C.csv([[`Consommation interne et divers · ${f ? f.nom : 'tous les dépôts'} · ${per}`], [], ['Date du relevé', 'N° dépôt', 'Dépôt', 'Ligne', 'Litres', 'Prix moyen (€/L)', 'Valeur (€)'],
+    ...rows.map(x => [C.dateFr(x.releve.date_stock), x.releve.depot_code, (fiche(x.releve.depot_code) || {}).nom || '', x.ligne.libelle, x.litres, x.prix, x.valeur])]);
+  telecharger(`conso_interne_${aujourdhui()}.csv`, csv);
 }
 
 /* =====================================================================
@@ -584,7 +761,7 @@ function renderReappro() {
   const dates = [...new Set(S.fiches.map(f => (relevesDe(f.code)[0] || {}).date_stock).filter(Boolean))].sort();
   $('#dReapproSous').textContent = (dates.length ? `Au dernier relevé de chaque dépôt (${dates.length === 1 ? 'le ' + C.dateFr(dates[0]) : `du ${C.dateFr(dates[0])} au ${C.dateFr(dates[dates.length - 1])}`}). ` : '')
     + `Creux = capacité − stock. Un camion complet = ${C.litres(S.reappro.volume)} m³. Seuil bas : celui de la cuve, sinon ${C.litres(S.reappro.seuilPct)} % de sa capacité.`;
-  renderReapproCorps(); renderReglagesReappro();
+  renderReapproCorps();
 }
 function renderReapproCorps() {
   const rows = (S._rea || []).filter(x => S.d.prodRea === 'tous' || x.ligne.produit === S.d.prodRea);
@@ -604,49 +781,6 @@ function renderReapproCorps() {
         <td class="r num"><b class="cam-n">${x.statut === 'inconnu' ? '—' : x.camions}</b></td>
         <td><span class="chip ${st.c}" title="${esc(st.t)}">${x.statut === 'camion' ? `Livrable · ${x.camions} camion${x.camions > 1 ? 's' : ''}` : st.l}</span></td></tr>`; }).join('')}</tbody></table>`;
 }
-/* Réglages partagés (administrateurs) : volume d'un camion complet, seuil par défaut */
-function renderReglagesReappro() {
-  const box = $('#dReapproReg');
-  if (!S.admin) { box.innerHTML = ''; return; }
-  box.innerHTML = `<form class="rea-reg" id="reaForm" novalidate>
-    <span class="s">${S.reappro.sql30 ? 'Réglages communs à tous les utilisateurs. Le seuil propre à une cuve se règle dans l\'onglet Dépôts.' : 'Exécutez le script 30_releve_reappro.sql pour enregistrer ces réglages (valeurs par défaut affichées).'}</span>
-    <label class="field">Camion complet<span class="u-wrap"><input class="in num" id="reaVol" inputmode="decimal" value="${esc(String(S.reappro.volume).replace('.', ','))}"><em>m³</em></span></label>
-    <label class="field">Seuil bas par défaut<span class="u-wrap"><input class="in num" id="reaSeuil" inputmode="decimal" value="${esc(String(S.reappro.seuilPct).replace('.', ','))}"><em>%</em></span></label>
-    <button class="btn ghost sm mag" id="reaOk" ${S.reappro.sql30 ? '' : 'disabled'}>${ic('check')}Enregistrer</button></form>`;
-  $('#reaForm').onsubmit = async e => {
-    e.preventDefault();
-    const v = C.lireNombre($('#reaVol').value), p = C.lireNombre($('#reaSeuil').value);
-    $('#reaVol').classList.toggle('bad', !(v > 0 && v <= 100)); $('#reaSeuil').classList.toggle('bad', !(p > 0 && p < 100));
-    if (!(v > 0 && v <= 100) || !(p > 0 && p < 100)) { toast('Volume entre 0 et 100 m³, seuil entre 0 et 100 %', 'alert'); return; }
-    const b = $('#reaOk'); b.disabled = true;
-    const { error } = await sb.rpc('rs_definir_reappro', { p_volume: v, p_seuil: p });
-    b.disabled = false;
-    if (error) { toast(msgErreur(error, 'Réglage non enregistré'), 'alert'); return; }
-    S.reappro.volume = Math.round(v * 10) / 10; S.reappro.seuilPct = Math.round(p * 10) / 10;
-    toast('Réglages enregistrés'); chargerJournal();
-    fondu([$('#dReappro'), $('#dReapproSyn'), $('#dReapproSous')], renderReappro);
-  };
-}
-/* Volet « Historique des stocks » : replié par défaut, ouverture et fermeture en douceur */
-function ouvrirHist(ouvert, instant) {
-  const btn = $('#dHistBtn'), c = $('#dHistCorps'); if (!btn) return;
-  S.d.hist = ouvert; store.set('rs-d-hist', ouvert); btn.setAttribute('aria-expanded', ouvert); $('#dHist').classList.toggle('open', ouvert);
-  if (ouvert) {
-    c.hidden = false; renderHistDonnees();
-    if (!instant && !RM) { const h = c.scrollHeight; c.animate([{ height: '0px', opacity: 0 }, { height: h + 'px', opacity: 1 }], { duration: 520, easing: EASE }); stagger(c); }
-    requestAnimationFrame(() => $$('.seg', c).forEach(b => { if (b._ind) place(b._ind, $('button.on', b), true); }));
-  } else if (instant || RM) c.hidden = true;
-  else c.animate([{ height: c.offsetHeight + 'px', opacity: 1 }, { height: '0px', opacity: 0 }], { duration: 320, easing: 'cubic-bezier(.4,0,.2,1)' }).finished.then(() => { if (!S.d.hist) c.hidden = true; }, () => {});
-}
-function renderHistDonnees() {
-  seg($('#dPeriode'), PERIODES.map(p => [p[0], p[1]]), S.d.periode, k => { S.d.periode = k; store.set('rs-d-periode', k); renderDonneesCorps(true); });
-  seg($('#dDepot'), [['tous', 'Tous'], ...S.fiches.map(f => [f.code, f.court])], S.d.depot, k => { S.d.depot = k === 'tous' ? 'tous' : +k; store.set('rs-d-depot', S.d.depot); renderDonneesCorps(true); });
-  const vues = S.d.depot === 'tous' ? [['produit', 'Par produit'], ['depot', 'Par dépôt']] : [['produit', 'Par produit'], ['cuve', 'Par cuve']];
-  if (!vues.some(v => v[0] === S.d.vue)) S.d.vue = 'produit';
-  seg($('#dVue'), vues, S.d.vue, k => { S.d.vue = k; store.set('rs-d-vue', k); renderEvo(); });
-  renderEvo(); renderRemplissage(); renderVariations(); renderConso();
-}
-
 /* =====================================================================
    ONGLET ARCHIVES
    ===================================================================== */

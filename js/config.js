@@ -257,7 +257,44 @@
     return debut < 0 || fin < 0 ? null : [debut, fin];
   }
 
-  const API = { formeImmat, immatValide, cleImmat, filtrerImmat, surligneImmat, reappro, syntheseReappro, PRODUITS, ORDRE_PRODUITS, PRODUITS_CAMION, DIVERS, FICHES, fiche, capaciteLitres, sections, aPrix, normaliser, libelleLigne, totaux, remplissage, lireNombre, litres, litresArrondis, m3, euros, dateFr };
+  /* ---------- Clôture mensuelle (tableaux de bord comptables, onglet Données) ---------- */
+  const MOIS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
+  /* Mois de clôture d'un relevé, en n° de mois absolu (année × 12 + mois - 1).
+     Relevé du 30 : un relevé fait jusqu'au 5 compte pour la clôture du mois précédent. */
+  function moisCloture(iso) { const [a, m, j] = String(iso).slice(0, 10).split('-').map(Number); const k = a * 12 + (m - 1); return j <= 5 ? k - 1 : k; }
+  const libelleMois = k => `${MOIS[((k % 12) + 12) % 12]} ${Math.floor(k / 12)}`;
+  /* Stock de clôture du mois k : pour chaque dépôt, le dernier relevé qui compte pour ce mois ; totaux par produit (litres,
+     cuves et camions). Les dépôts sans relevé pour le mois sont signalés : la clôture est alors incomplète. */
+  function cloture(fiches, releves, k) {
+    const lignes = fiches.map(f => {
+      const r = releves.filter(x => x.depot_code === f.code && moisCloture(x.date_stock) === k).sort((a, b) => a.date_stock < b.date_stock ? 1 : -1)[0] || null;
+      const tot = {}; if (r) Object.entries(r.totaux || {}).forEach(([p, n]) => { if (+n) tot[p] = +n; });
+      return { fiche: f, releve: r, totaux: tot, total: Object.values(tot).reduce((a, b) => a + b, 0) };
+    });
+    const totaux = {}; lignes.forEach(l => Object.entries(l.totaux).forEach(([p, n]) => totaux[p] = (totaux[p] || 0) + n));
+    return { mois: k, lignes, totaux, total: Object.values(totaux).reduce((a, b) => a + b, 0),
+      manquants: lignes.filter(l => !l.releve).map(l => l.fiche), complet: lignes.every(l => l.releve) };
+  }
+  /* Mois de clôture qui ont au moins un relevé, du plus récent au plus ancien. */
+  const moisDisponibles = releves => [...new Set(releves.map(r => moisCloture(r.date_stock)))].sort((a, b) => b - a);
+  /* Consommation interne et lignes « divers » : valeur = litres × prix moyen (€/L) quand les deux sont notés. */
+  function consoValorisee(releves, filtre) {
+    const rows = [];
+    releves.filter(filtre || (() => true)).forEach(r => (r.lignes || []).forEach(l => {
+      const v = (r.valeurs || {})[l.id];
+      if (l.type !== 'divers' || !v || (typeof v.litres !== 'number' && typeof v.prix !== 'number')) return;
+      rows.push({ releve: r, ligne: l, litres: typeof v.litres === 'number' ? v.litres : null, prix: typeof v.prix === 'number' ? v.prix : null,
+        valeur: typeof v.litres === 'number' && typeof v.prix === 'number' ? Math.round(v.litres * v.prix * 100) / 100 : null });
+    }));
+    return rows;
+  }
+  /* CSV pour Excel (France) : séparateur « ; », virgule décimale, BOM UTF-8, champs entre guillemets si besoin. */
+  function csv(lignes) {
+    const cell = v => { if (v === null || v === undefined) return ''; if (typeof v === 'number') return String(v).replace('.', ','); const t = String(v); return /[;"\n\r]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t; };
+    return '﻿' + lignes.map(l => l.map(cell).join(';')).join('\r\n') + '\r\n';
+  }
+
+  const API = { moisCloture, libelleMois, cloture, moisDisponibles, consoValorisee, csv, formeImmat, immatValide, cleImmat, filtrerImmat, surligneImmat, reappro, syntheseReappro, PRODUITS, ORDRE_PRODUITS, PRODUITS_CAMION, DIVERS, FICHES, fiche, capaciteLitres, sections, aPrix, normaliser, libelleLigne, totaux, remplissage, lireNombre, litres, litresArrondis, m3, euros, dateFr };
   if (typeof module === 'object' && module.exports) module.exports = API;
   else racine.RS_CONFIG = API;
 })(typeof window !== 'undefined' ? window : globalThis);

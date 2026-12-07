@@ -8,18 +8,25 @@ Adresse : https://hympyr-energies.github.io/hym_releve_stock/ · accès par le p
 | Onglet | Contenu |
 | --- | --- |
 | Relevé | Choix du dépôt et de la date, puis une ligne par cuve, comme sur la fiche papier : stock restant en litres, contrôle en direct de la capacité, taux de remplissage, écart avec le relevé précédent, jauge (Saint-Paul), prix moyen des consommations internes, camions (immatriculation choisie dans une liste déroulante avec recherche, ou personnalisée, et litres fioul, fioul 4S, gasoil, GO XTL, GNR, GNR XTL, AdBlue), observation. Brouillon conservé sur l'appareil tant que le relevé n'est pas enregistré. Après enregistrement : fiche PDF remplie. Fiche vierge PDF imprimable à tout moment. |
-| Données | État de chaque dépôt (dernier relevé, ancienneté, taux de remplissage, stock par produit). Courbe d'évolution sur 1 mois, 3 mois, 6 mois, 1 an ou tout l'historique, tous dépôts ou un dépôt, par produit, par dépôt ou par cuve. Remplissage de chaque cuve (rouge sous 15 %). Écarts d'un relevé à l'autre. Consommations internes, additif et prix moyen. |
+| Données | Tableaux de bord pour la direction et la comptabilité, choisis dans une barre latérale d'icônes (titre au survol ; sur mobile, bouton « Changer » qui ouvre un menu en bas d'écran). Un tableau de bord = une question. Voir ci-dessous. |
 | Archives | Stock de chaque dépôt à une date donnée (dernier relevé fait ce jour-là ou avant). Tous les relevés, par mois, filtrables par dépôt et par année, avec consultation, PDF à l'identique, modification et suppression (administrateurs). Fiches vierges de tous les dépôts en un PDF. |
 | Dépôts | Les dépôts et leurs lignes, avec le n° de cuve ALX de chaque ligne (ou « manuel »). Un administrateur ajoute un dépôt, modifie ses lignes (type, section, produit, repère, capacité, n° de cuve ALX, ordre), le supprime s'il n'a aucun relevé ou le désactive sinon (réactivable). |
 | Historique | Chaque relevé enregistré, modifié (valeurs avant et après) ou supprimé (copie complète conservée), et chaque changement d'accès, horodaté. |
 
-## Onglet Données : décider à la clôture du 30
+## Onglet Données : un tableau de bord par décision
 
-Chaque bloc de tête répond à une décision (consigne de Quentin, 05/12/2026) ; le reste est rangé dans le volet repliable « Historique des stocks ».
+Consigne de Quentin (05/12/2026) : chaque bloc répond à une décision. Le tableau ouvert est retenu sur l'appareil.
 
-- **Où livrer le prochain camion** (responsable approvisionnement, après le relevé du 30) : pour chaque cuve des dépôts actifs, au dernier relevé du dépôt, creux (capacité − stock), nombre de camions complets qu'elle peut recevoir, position par rapport au seuil bas. Classement : sous le seuil, puis livrable (creux décroissant), puis pas la place, puis non relevée. Filtre par produit, synthèse par produit. Un relevé de plus de 20 jours plus ancien que le plus récent est signalé.
-- Réglages (administrateurs, SQL 30) : volume d'un camion complet (30 m³ par défaut, hypothèse) et seuil bas par défaut (20 % de la capacité). Seuil propre à une cuve, en m³, dans l'onglet Dépôts.
-- **État des dépôts** : le relevé du mois est-il fait ?
+| Groupe | Tableau de bord | Question | Pour qui, quand |
+| --- | --- | --- | --- |
+| Direction | Livraisons | Où livrer le prochain camion ? | Approvisionnement, après le relevé du 30 : creux de chaque cuve, camions complets possibles, seuil bas, filtre et synthèse par produit |
+| Direction | Dépôts | Tous les dépôts ont-ils fait leur relevé ? | Direction, début de mois : fraîcheur, remplissage, stock par produit |
+| Direction | Tendances | Comment évoluent nos stocks ? | Direction, achats : courbe sur 3 mois à tout l'historique, écarts d'un relevé à l'autre |
+| Comptabilité | Clôture | Quel stock retenir à la clôture du mois ? | Comptabilité, clôture mensuelle : stock par dépôt et par produit (cuves et camions), variation sur le mois précédent, alerte si un dépôt n'a pas de relevé, export CSV pour Excel |
+| Comptabilité | Conso interne | Combien coûte la consommation interne ? | Comptabilité : litres × prix moyen (€/L) des lignes « consommation interne et divers », par période et par dépôt, export CSV |
+
+- Un relevé fait du 26 au 5 du mois suivant compte pour la clôture du mois (le plus récent s'il y en a plusieurs).
+- Les réglages du camion complet et du seuil bas (SQL 30) ne sont plus modifiables dans l'outil (consigne du 07/12/2026) : les valeurs en base restent appliquées (30 m³ et 20 % par défaut). Le seuil propre à une cuve se règle toujours dans l'onglet Dépôts.
 
 ## Import de l'export ALX
 
