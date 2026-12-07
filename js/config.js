@@ -10,7 +10,7 @@
    - Types de ligne :
        cuve      une cuve, un produit, une capacité (m³, null = à compléter)
        jumelles  plusieurs cuves reliées à une même jauge : une ligne par cuve, un seul litrage
-       camion    immatriculation écrite à la main + litres par produit (fioul, gasoil, GO XTL, GNR, GNR XTL)
+       camion    immatriculation écrite à la main + litres par produit (fioul, fioul 4S, gasoil, GO XTL, GNR, GNR XTL)
        divers    cuve conso, conso interne, additif : libellé, capacité facultative, prix moyen facultatif
    ===================================================================== */
 (function (racine) {
@@ -18,7 +18,7 @@
 
   const PRODUITS = {
     FOD:    { nom: 'Fioul domestique ordinaire', court: 'Fioul', famille: 'Fioul', couleur: '#C62828' },
-    FOD4S:  { nom: 'ESSO Fioul 4 saisons plus', court: 'Fioul 4 saisons', famille: 'Fioul', couleur: '#1E5FB4' },
+    FOD4S:  { nom: 'ESSO Fioul 4 saisons plus', court: 'Fioul 4S', famille: 'Fioul', couleur: '#1E5FB4' },
     GO:     { nom: 'Gazole', court: 'Gasoil', famille: 'Gazole', couleur: '#E3B505' },
     GOXTL:  { nom: 'Gazole XTL', court: 'GO XTL', famille: 'Gazole', couleur: '#E3B505' },
     GOEFF:  { nom: 'Gazole Efficient', court: 'Gazole Efficient', famille: 'Gazole', couleur: '#B88A00' },
@@ -28,8 +28,8 @@
   };
   /* GO XTL (07/12/2026) : même jaune que le gazole, sur le modèle du GNR XTL (même orange que le GNR) */
   const ORDRE_PRODUITS = ['FOD', 'FOD4S', 'GO', 'GOXTL', 'GOEFF', 'HVO', 'GNR', 'GNRXTL'];
-  /* Produits d'une ligne « camion », dans l'ordre des cases (GNR XTL ajouté le 04/12/2026, GO XTL le 07/12/2026, à la demande de Quentin) */
-  const PRODUITS_CAMION = ['FOD', 'GO', 'GOXTL', 'GNR', 'GNRXTL'];
+  /* Produits d'une ligne « camion », dans l'ordre des cases (GNR XTL ajouté le 04/12/2026, GO XTL et Fioul 4S le 07/12/2026, à la demande de Quentin) */
+  const PRODUITS_CAMION = ['FOD', 'FOD4S', 'GO', 'GOXTL', 'GNR', 'GNRXTL'];
   const DIVERS = { couleur: '#1F704F', fond: '#D5E7DC' };
 
   const cuve = (id, section, produit, capacite, cuve, alx) => ({ id, section, type: 'cuve', produit, capacite, ...(cuve ? { cuve } : {}), ...(alx ? { alx } : {}) });
