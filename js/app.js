@@ -239,10 +239,14 @@ function renderReleve() {
 }
 /* Sections de la fiche du dépôt (ou du relevé en cours de modification) */
 function sectionsHTML() {
-  const lignes = lignesForm(), jauge = jaugeForm(), lecture = !S.saisie && !S.edit;
-  return C.sections(lignes).map(s => `<div class="panel glass sec-r" data-st><div class="sec-t"><h2>${esc(s.titre)}</h2>${s.titre === 'Camions' ? '<span class="s">Immatriculation et litres par produit dans la cuve du camion</span>' : ''}</div>
-      <div class="flist">${s.lignes.map(l => ligneForm(l, { jauge, prix: C.aPrix(s.lignes), lecture })).join('')}</div></div>`).join('');
+  const lignes = lignesForm(), jauge = jaugeForm(), lecture = !S.saisie && !S.edit, edl = peutEditerLignes();
+  return C.sections(lignes).map(s => `<div class="panel glass sec-r" data-st data-sec="${esc(s.titre)}"><div class="sec-t"><h2>${esc(s.titre)}</h2>${s.titre === 'Camions' ? '<span class="s">Immatriculation et litres par produit dans la cuve du camion</span>' : ''}</div>
+      <div class="flist">${s.lignes.map(l => ligneForm(l, { jauge, prix: C.aPrix(s.lignes), lecture, edl })).join('')}</div>
+      ${edl ? `<button type="button" class="add-l" data-act="ligne-ajouter" data-sec="${esc(s.titre)}">${ic('plus')}<span>Ajouter une ligne${s.titre === 'Camions' ? ' camion' : ''}</span></button>` : ''}</div>`).join('')
+    + (edl ? `<button type="button" class="add-l add-p" data-act="ligne-partie" data-st>${ic('plus')}<span>Ajouter une partie à la fiche</span></button>` : '');
 }
+/* Lignes de la fiche modifiables depuis le Relevé : administrateurs, nouveau relevé (un relevé en modification garde sa fiche du jour). */
+const peutEditerLignes = () => S.admin && S.sql27 && !S.edit && !!fiche(S.depot);
 /* Changement de dépôt, de date ou fiche vidée : l'en-tête et le sélecteur restent en place ; les sections s'effacent,
    la nouvelle fiche arrive en cascade et la hauteur de page suit sans à-coup. Des clics rapprochés n'appliquent que le dernier. */
 let ficheJob = 0;
@@ -264,11 +268,11 @@ async function changerFiche() {
   if (!RM && nh < h) box.animate([{ minHeight: h + 'px' }, { minHeight: nh + 'px' }], { duration: 480, easing: EASE });
 }
 
-function ligneForm(l, { jauge, prix, lecture }) {
+function ligneForm(l, { jauge, prix, lecture, edl }) {
   const v = S.form[l.id] || {}, dis = lecture ? 'disabled' : '', coul = couleurLigne(l);
   const inp = (champ, ph, cls = '', lib = '') => `<input class="in ${cls}" data-id="${l.id}" data-champ="${champ}" value="${esc(v[champ] ?? '')}" placeholder="${esc(ph)}" ${['litres', 'prix', ...C.PRODUITS_CAMION].includes(champ) ? 'inputmode="decimal" autocomplete="off"' : ''} aria-label="${esc(lib || ph)}" ${dis}>`;
   if (l.type === 'camion') return `<div class="fl cam" data-id="${l.id}">
-      <div class="fl-p div"><span class="ico">${ic('truck')}</span><div class="fl-t"><b>Camion</b><span>Choisie dans la liste</span></div></div>
+      <div class="fl-p div"><span class="ico">${ic('truck')}</span><div class="fl-t"><b>Camion</b><span>Choisie dans la liste</span></div>${edl ? btnEdLigne(l) : ''}</div>
       <label class="fl-f">Immatriculation<span class="u-wrap cb-wrap">${inp('immat', lecture ? '' : 'Choisir…', 'immat', 'Immatriculation du camion')
         .replace('<input ', `<input role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="cbPop" autocomplete="off" spellcheck="false" `)}<em class="cb-ch">${ic('dn')}</em></span></label>
       ${C.PRODUITS_CAMION.map(p => { const pr = C.PRODUITS[p]; return `<label class="fl-f prod" style="--c:${pr.couleur}"><span><i class="dot" style="background:${pr.couleur}"></i>${esc(pr.court)}</span><span class="u-wrap">${inp(p, '0', 'num', `${pr.court}, litres`)}<em>L</em></span></label>`; }).join('')}
@@ -276,7 +280,7 @@ function ligneForm(l, { jauge, prix, lecture }) {
   const cap = C.capaciteLitres(l), divers = l.type === 'divers';
   return `<div class="fl ${divers ? 'dv' : ''} ${jauge && !divers ? 'j' : ''} ${prix ? 'p' : ''}" data-id="${l.id}" style="--c:${coul}">
     <div class="fl-p ${divers ? 'div' : ''}" ${divers ? '' : `style="background:${coul};color:${estClair(coul) ? '#1D2226' : '#fff'}"`}>
-      <div class="fl-t"><b>${esc(nomLigne(l))}</b><span>${esc(sousLigne(l))}</span></div></div>
+      <div class="fl-t"><b>${esc(nomLigne(l))}</b><span>${esc(sousLigne(l))}</span></div>${edl ? btnEdLigne(l) : ''}</div>
     <label class="fl-f lit">${l.type === 'jumelles' ? `Total des ${l.capacites.length} cuves` : 'Stock restant'}<span class="u-wrap">${inp('litres', cap ? `max ${C.litres(cap)}` : 'litres', 'num big', 'Stock restant en litres')}<em>L</em></span>
       ${cap ? `<span class="jb"><i data-jb="${l.id}"></i></span>` : ''}<span class="fl-info" data-info="${l.id}"></span>${S.alx[l.id] && !S.edit ? `<span class="chip alx" data-alx="${l.id}" title="Valeur reprise du « Stock mesuré » de l'export ALX">${ic('upload')}Export ALX · cuve ${esc(S.alx[l.id].cuve)}</span>` : ''}</label>
     ${jauge && !divers ? `<label class="fl-f">Relevé jauge${inp('jauge', l.note || 'Valeur lue', '', 'Relevé jauge')}</label>` : ''}
@@ -284,6 +288,7 @@ function ligneForm(l, { jauge, prix, lecture }) {
     <label class="fl-f obs">Observation${inp('obs', 'Facultatif', '', 'Observation')}</label>
     <div class="fl-err" data-err="${l.id}"></div></div>`;
 }
+const btnEdLigne = l => `<button type="button" class="fl-ed" data-act="ligne-modifier" data-lid="${esc(l.id)}" aria-label="Modifier la ligne ${esc(nomLigne(l))}" title="Modifier ou retirer la ligne">${ic('edit')}</button>`;
 const estClair = h => { const [r, g, b] = h.replace('#', '').match(/../g).map(x => parseInt(x, 16) / 255); return .2126 * r + .7152 * g + .0722 * b > .42; };
 
 function surSaisie(e) {
@@ -1055,7 +1060,7 @@ function renderDepots() {
   v.innerHTML = `
     <div class="head glass" data-st>
       <div class="txt"><span class="label">Dépôts</span><h1 style="margin-top:8px">Les dépôts et leurs cuves</h1>
-        <p>Chaque ligne de fiche peut porter le n° de sa cuve dans l'export ALX : l'import reprend alors son « Stock mesuré ». Les lignes sans n° restent en saisie manuelle.${S.admin ? '' : ' Seul un administrateur de l\'outil peut modifier les dépôts.'}</p></div>
+        <p>Chaque ligne de fiche peut porter le n° de sa cuve dans l'export ALX : l'import reprend alors son « Stock mesuré ». Les lignes sans n° restent en saisie manuelle. Les lignes d'une fiche s'ajoutent, se modifient et se retirent dans l'onglet Relevé.${S.admin ? '' : ' Seul un administrateur de l\'outil peut modifier les dépôts.'}</p></div>
       ${S.admin ? `<div class="btn-row"><button class="btn sm mag" data-act="dep-ajouter" ${S.sql27 ? '' : 'disabled'}>${ic('plus')}Ajouter un dépôt</button></div>` : ''}
     </div>
     ${S.admin && !S.sql27 ? `<div class="tile note-ro" data-st>${ic('alert')}<div><b>Script SQL 27 à exécuter</b><span>La gestion des dépôts et les n° de cuve ALX s'activent après l'exécution de 27_releve_depots_alx.sql dans Supabase.</span></div></div>` : ''}
@@ -1076,11 +1081,15 @@ function ouvrirEditeurDepot(f) {
   ED.lignes = f ? clone(f.lignes).map(l => ({ ...l, _cap: capTexte(l), _seuil: typeof l.seuil === 'number' ? String(l.seuil).replace('.', ',') : '' })) : [{ _k: ++ED.seq, type: 'cuve', section: 'Fioul', produit: 'FOD', _cap: '', alx: '' }];
   $('#depLabel').textContent = f ? `Dépôt n° ${f.code}` : 'Nouveau dépôt';
   $('#depTitre').textContent = f ? `Modifier ${f.nom}` : 'Ajouter un dépôt';
-  $('#depSous').textContent = f ? 'Les relevés déjà enregistrés gardent la fiche de leur jour : une ligne retirée ou modifiée ici ne change pas les archives.' : 'Le n° du dépôt relie ses relevés dans le temps : il ne pourra plus être changé.';
+  $('#depSous').textContent = f ? 'Nom, nom court et colonne « Relevé jauge » de la fiche. Les relevés déjà enregistrés gardent la fiche de leur jour.' : 'Le n° du dépôt relie ses relevés dans le temps : il ne pourra plus être changé.';
   $('#depCode').value = ED.code; $('#depCode').disabled = !ED.nouveau;
   $('#depNom').value = f ? f.nom : ''; $('#depCourt').value = f ? f.court : '';
   majTog($('#depJauge'), f ? !!f.jauge : false);
   $('#depErr').textContent = '';
+  /* Depuis le 07/12/2026 (consigne de Quentin), les lignes d'un dépôt existant se modifient dans l'onglet Relevé ;
+     l'éditeur de lignes ne sert plus qu'à la création d'un dépôt. */
+  $('#depLNote').hidden = !f; $$('#depotOverlay .ed-h, #depLignes, #depAjLigne').forEach(x => x.hidden = !!f);
+  $('#depVersReleve').onclick = async () => { await fermer($('#depotOverlay')); S.edit = null; S.apres = null; S.depot = f.code; store.set('rs-depot', S.depot); chargerBrouillon(); go('releve', { force: true }); };
   renderLignesEd();
   ouvrir($('#depotOverlay'));
 }
@@ -1232,6 +1241,120 @@ async function reactiverDepot(f, b) {
   await rechargerDepots(); toast(`Dépôt ${f.nom} réactivé`);
   chargerJournal(); fondu([$('#v-depots')], () => { renderDepots(); stagger($('#v-depots')); });
 }
+/* =====================================================================
+   LIGNES DE LA FICHE DEPUIS L'ONGLET RELEVÉ (administrateurs, 07/12/2026)
+   Ajout sous une partie, modification ou retrait d'une ligne. Même contrôle que l'éditeur (lignesDepuisEditeur),
+   même enregistrement (rs_enregistrer_depot : contrôle en base, historique). Les id des lignes existantes ne changent
+   jamais : brouillons, relevés passés et historique restent rattachés.
+   ===================================================================== */
+const LG = { mode: null, code: null, sec: '', l: null, conf: false, confT: 0 };
+const versEd = l => ({ ...clone(l), _cap: capTexte(l), _seuil: typeof l.seuil === 'number' ? String(l.seuil).replace('.', ',') : '' });
+const estCamions = sec => sec === 'Camions';
+const estDivers = (f, sec) => f.lignes.some(l => l.section === sec && l.type === 'divers');
+function ouvrirLigne(mode, sec, id) {
+  const f = fiche(S.depot); if (!f || !peutEditerLignes()) return;
+  LG.mode = mode; LG.code = f.code; LG.conf = false; clearTimeout(LG.confT);
+  if (mode === 'modif') {
+    const l = f.lignes.find(x => x.id === id); if (!l) return;
+    LG.l = versEd(l); LG.sec = l.section;
+  } else {
+    LG.sec = mode === 'partie' ? '' : sec;
+    const voisins = f.lignes.filter(l => l.section === sec), der = voisins[voisins.length - 1] || {};
+    LG.l = estCamions(sec) ? { type: 'camion', section: 'Camions' }
+      : estDivers(f, sec) ? { type: 'divers', section: sec, libelle: '', _cap: '', prix: false, alx: '' }
+      : { type: 'cuve', section: sec || '', produit: der.produit || 'FOD', _cap: '', _seuil: '', alx: '' };
+  }
+  $('#lgLabel').textContent = `Fiche · ${f.nom}`;
+  $('#lgTitre').textContent = mode === 'modif' ? `Modifier ${nomLigne(LG.l)}` : mode === 'partie' ? 'Ajouter une partie' : `Ajouter une ligne · ${sec}`;
+  $('#lgSous').textContent = mode === 'modif'
+    ? 'Les relevés déjà enregistrés gardent la fiche de leur jour : cette modification vaut pour les prochains relevés.'
+    : mode === 'partie' ? 'Nommez la partie (ex. AdBlue) et sa première ligne. Elle s\'ajoute à la fin de la fiche.'
+    : 'La ligne s\'ajoute à la fin de cette partie, pour les prochains relevés et la fiche PDF.';
+  $('#lgOk').lastChild.textContent = mode === 'modif' ? 'Enregistrer' : 'Ajouter la ligne';
+  const s = $('#lgSuppr'); s.hidden = mode !== 'modif'; s.lastChild.textContent = 'Retirer la ligne'; s.classList.remove('conf');
+  $('#lgErr').textContent = '';
+  renderLigneModal();
+  ouvrir($('#ligneOverlay'));
+}
+function renderLigneModal() {
+  const l = LG.l, t = l.type, f = fiche(LG.code);
+  const opt = (arr, v) => arr.map(([a, b]) => `<option value="${a}" ${a === v ? 'selected' : ''}>${esc(b)}</option>`).join('');
+  const champ = (lib, html, cls = '') => `<label class="field ${cls}"><span class="lg-lib">${lib}</span>${html}</label>`;
+  const types = estCamions(LG.sec) ? null : TYPES_LIGNE.filter(([k]) => k !== 'camion');
+  const out = [];
+  if (LG.mode === 'partie' || LG.mode === 'modif' && !estCamions(LG.sec)) out.push(champ('Partie', `<input class="in" data-f="section" value="${esc(l.section || '')}" maxlength="60" placeholder="AdBlue, Gazole…" list="lgSecs" autocomplete="off"><datalist id="lgSecs">${[...new Set(f.lignes.map(x => x.section))].filter(x => x !== 'Camions').map(x => `<option value="${esc(x)}">`).join('')}</datalist>`));
+  if (types) out.push(champ('Type de ligne', `<select class="in" data-f="type">${opt(types, t)}</select>`));
+  if (t === 'cuve' || t === 'jumelles') out.push(champ('Produit', `<select class="in" data-f="produit">${opt(C.ORDRE_PRODUITS.map(p => [p, C.PRODUITS[p].nom]), l.produit)}</select>`, 'lg-prod'));
+  if (t === 'divers') out.push(champ('Libellé', `<input class="in" data-f="libelle" value="${esc(l.libelle || '')}" maxlength="60" placeholder="Additif, Conso interne…">`));
+  if (t === 'cuve') out.push(champ('Repère de la cuve <i class="s">facultatif</i>', `<input class="in" data-f="cuve" value="${esc(l.cuve || '')}" maxlength="40" placeholder="Cuve aérienne, n° 2…">`));
+  if (t !== 'camion') out.push(champ(t === 'jumelles' ? 'Capacités des cuves reliées' : `Capacité${t === 'divers' ? ' <i class="s">facultatif</i>' : ''}`, `<span class="u-wrap"><input class="in num" data-f="cap" value="${esc(l._cap || '')}" inputmode="decimal" placeholder="${t === 'jumelles' ? '60 + 60' : '40'}"><em>m³</em></span>`));
+  if (t === 'cuve' || t === 'jumelles') out.push(champ('Seuil bas <i class="s">facultatif</i>', `<span class="u-wrap"><input class="in num" data-f="seuil" value="${esc(l._seuil ?? '')}" inputmode="decimal" placeholder="défaut"><em>m³</em></span>`));
+  if (t !== 'camion') out.push(champ('N° de cuve ALX <i class="s">facultatif</i>', `<input class="in num" data-f="alx" value="${esc(l.alx || '')}" maxlength="12" placeholder="manuel" inputmode="numeric">`));
+  if (t === 'divers') out.push(`<div class="field"><span class="lg-lib">Fiche</span><button type="button" class="tog ${l.prix ? 'on' : ''}" data-f="prix" aria-pressed="${!!l.prix}"><span class="bx">${ic('check')}</span>Prix moyen (€/m³)</button></div>`);
+  if (t === 'camion') out.push(`<div class="tile note-ok lg-full">${ic('truck')}<div><b>Une ligne camion de plus</b><span>Immatriculation choisie dans la liste et litres par produit, saisis au relevé.</span></div></div>`);
+  $('#lgCorps').innerHTML = out.join('');
+}
+$('#lgCorps').addEventListener('input', e => {
+  const f = e.target.dataset.f; if (!f || f === 'type' || f === 'produit') return;
+  if (f === 'cap') LG.l._cap = e.target.value; else if (f === 'seuil') LG.l._seuil = e.target.value; else LG.l[f] = e.target.value;
+  e.target.classList.remove('bad');
+});
+$('#lgCorps').addEventListener('change', e => {
+  const f = e.target.dataset.f; if (f !== 'type' && f !== 'produit') return;
+  LG.l[f] = e.target.value;
+  if (f === 'type' && (LG.l.type === 'cuve' || LG.l.type === 'jumelles') && !LG.l.produit) LG.l.produit = 'FOD';
+  if (f === 'type') { const h = $('#lgCorps').offsetHeight; renderLigneModal(); if (!RM) $('#lgCorps').animate([{ height: h + 'px', opacity: .6 }, { height: $('#lgCorps').offsetHeight + 'px', opacity: 1 }], { duration: 320, easing: EASE }); }
+});
+$('#lgCorps').addEventListener('click', e => { const t = e.target.closest('.tog[data-f="prix"]'); if (t) { LG.l.prix = !LG.l.prix; majTog(t, LG.l.prix); } });
+/* Nouvelle liste des lignes de la fiche, selon le mode ; null si rien à faire */
+function lignesApres(f, retrait) {
+  const base = f.lignes.map(versEd), l = { ...LG.l, section: String(LG.l.section || '').trim() };
+  if (retrait) return base.filter(x => x.id !== l.id);
+  if (LG.mode === 'modif') {
+    const i = base.findIndex(x => x.id === l.id); if (i < 0) return null;
+    if (base[i].section === l.section) { base[i] = l; return base; }
+    base.splice(i, 1);  // partie changée : la ligne passe à la fin de sa nouvelle partie
+  }
+  delete l.id; l._k = ++ED.seq;
+  if (LG.mode === 'modif') l.id = LG.l.id;
+  const der = base.map(x => x.section).lastIndexOf(l.section);
+  // Fin de la partie ; une nouvelle partie se place avant les camions et les consommations, sinon à la fin.
+  const fin = base.findIndex(x => x.type === 'camion' || x.type === 'divers');
+  base.splice(der >= 0 ? der + 1 : fin >= 0 && l.type !== 'divers' && l.type !== 'camion' ? fin : base.length, 0, l);
+  return base;
+}
+async function enregistrerLignes(retrait) {
+  const f = fiche(LG.code), err = $('#lgErr'); if (!f) return;
+  if (!retrait && (LG.mode === 'partie' || LG.mode === 'modif') && !String(LG.l.section || '').trim()) { err.textContent = 'Indiquez le nom de la partie'; const i = $('#lgCorps [data-f="section"]'); if (i) { i.classList.add('bad'); i.focus(); } return; }
+  if (!retrait && (LG.l.type === 'cuve' || LG.l.type === 'jumelles') && !String(LG.l._cap || '').trim()) { err.textContent = LG.l.type === 'jumelles' ? 'Indiquez les capacités des cuves reliées, ex. 60 + 60' : 'Indiquez la capacité de la cuve en m³'; const i = $('#lgCorps [data-f="cap"]'); if (i) { i.classList.add('bad'); i.focus(); } return; }
+  const liste = lignesApres(f, retrait); if (!liste) return;
+  if (!liste.length) { err.textContent = 'Une fiche garde au moins une ligne'; return; }
+  const sauve = ED.lignes; ED.lignes = liste;
+  const { lignes, erreurs } = lignesDepuisEditeur(f.code); ED.lignes = sauve;
+  if (erreurs.length) { err.textContent = erreurs.slice(0, 3).map(x => x.replace(/^Ligne \d+ : /, '')).join(' · '); toast(err.textContent, 'alert'); return; }
+  const btn = retrait ? $('#lgSuppr') : $('#lgOk'); btn.disabled = true; err.textContent = '';
+  const avant = new Set(f.lignes.map(x => x.id));
+  const { error } = await sb.rpc('rs_enregistrer_depot', { p_code: f.code, p_nom: f.nom, p_court: f.court || null, p_jauge: !!f.jauge, p_lignes: lignes, p_nouveau: false });
+  btn.disabled = false;
+  if (error) { err.textContent = msgErreur(error, 'Enregistrement impossible : vérifiez votre connexion puis réessayez.'); toast(err.textContent, 'alert'); return; }
+  await rechargerDepots();
+  await fermer($('#ligneOverlay'));
+  toast(retrait ? 'Ligne retirée de la fiche' : LG.mode === 'modif' ? 'Ligne modifiée' : 'Ligne ajoutée à la fiche');
+  chargerJournal();
+  const nv = lignes.find(x => !avant.has(x.id)), cible = retrait ? null : nv ? nv.id : LG.l.id;
+  await changerFiche();
+  const el = cible && $(`#rSecs .fl[data-id="${CSS.escape(cible)}"]`);
+  if (el) { el.scrollIntoView({ behavior: RM ? 'instant' : 'smooth', block: 'center' }); el.animate([{ boxShadow: '0 0 0 0 transparent' }, { boxShadow: '0 0 0 3px var(--accent)' }, { boxShadow: '0 0 0 0 transparent' }], { duration: RM ? 300 : 1400, delay: RM ? 0 : 500, easing: EASE }); }
+}
+$('#lgForm').onsubmit = e => { e.preventDefault(); enregistrerLignes(false); };
+/* Retrait en deux temps, sans boîte de dialogue */
+$('#lgSuppr').onclick = () => {
+  const b = $('#lgSuppr');
+  if (!LG.conf) { LG.conf = true; b.classList.add('conf'); b.lastChild.textContent = 'Confirmer le retrait'; clearTimeout(LG.confT);
+    LG.confT = setTimeout(() => { LG.conf = false; b.classList.remove('conf'); b.lastChild.textContent = 'Retirer la ligne'; }, 4000); return; }
+  LG.conf = false; clearTimeout(LG.confT); enregistrerLignes(true);
+};
+
 /* Historique : ce qui a changé sur une fiche de dépôt */
 function diffDepot(a, b) {
   const out = [], lib = l => `${nomLigne(l)}${l.cuve ? ' · ' + l.cuve : ''}`;
@@ -1274,6 +1397,9 @@ document.addEventListener('click', e => {
     case 'vider': S.form = {}; S.alx = {}; sauverBrouillon(); changerFiche(); toast('Fiche vidée'); break;
     case 'import-alx': ouvrirImport(); break;
     case 'dep-ajouter': ouvrirEditeurDepot(null); break;
+    case 'ligne-ajouter': ouvrirLigne('ajout', b.dataset.sec); break;
+    case 'ligne-partie': ouvrirLigne('partie'); break;
+    case 'ligne-modifier': ouvrirLigne('modif', null, b.dataset.lid); break;
     case 'cam-modifier': camEditer(b.dataset.immat); break;
     case 'cam-annuler': camEditer(null); break;
     case 'cam-supprimer': camSupprimer(b.dataset.immat, b); break;

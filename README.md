@@ -10,7 +10,7 @@ Adresse : https://hympyr-energies.github.io/hym_releve_stock/ · accès par le p
 | Relevé | Choix du dépôt et de la date, puis une ligne par cuve, comme sur la fiche papier : stock restant en litres, contrôle en direct de la capacité, taux de remplissage, écart avec le relevé précédent, jauge (Saint-Paul), prix moyen des consommations internes, camions (immatriculation choisie dans une liste déroulante avec recherche, ou personnalisée, et litres fioul, fioul 4S, gasoil, GO XTL, GNR, GNR XTL, AdBlue), observation. Brouillon conservé sur l'appareil tant que le relevé n'est pas enregistré. Après enregistrement : fiche PDF remplie. Fiche vierge PDF imprimable à tout moment. |
 | Données | Tableaux de bord pour la direction et la comptabilité, choisis dans une barre latérale d'icônes (titre au survol ; sur mobile, bouton « Changer » qui ouvre un menu en bas d'écran). Un tableau de bord = une question. Voir ci-dessous. |
 | Archives | Stock de chaque dépôt à une date donnée (dernier relevé fait ce jour-là ou avant). Tous les relevés, par mois, filtrables par dépôt et par année, avec consultation, PDF à l'identique, modification et suppression (administrateurs). Fiches vierges de tous les dépôts en un PDF. |
-| Dépôts | Les dépôts et leurs lignes, avec le n° de cuve ALX de chaque ligne (ou « manuel »). Un administrateur ajoute un dépôt, modifie ses lignes (type, section, produit, repère, capacité, n° de cuve ALX, ordre), le supprime s'il n'a aucun relevé ou le désactive sinon (réactivable). |
+| Dépôts | Les dépôts et leurs lignes, avec le n° de cuve ALX de chaque ligne (ou « manuel »). Un administrateur ajoute un dépôt (avec ses premières lignes), modifie son nom et sa colonne jauge, le supprime s'il n'a aucun relevé ou le désactive sinon (réactivable). |
 | Historique | Chaque relevé enregistré, modifié (valeurs avant et après) ou supprimé (copie complète conservée), et chaque changement d'accès, horodaté. |
 
 ## Onglet Données : un tableau de bord par décision
@@ -83,5 +83,10 @@ Aucun build. Bibliothèques chargées depuis un CDN : supabase-js 2.45.4, Chart.
 
 ## Modifier une fiche de dépôt
 
-Depuis le script 27, dans l'outil : onglet **Dépôts** (administrateurs). La base contrôle les lignes (`rs_valider_lignes`) et trace chaque changement dans l'historique. Les relevés passés gardent la fiche de leur jour.
+Depuis le 07/12/2026 (consigne de Quentin), dans l'onglet **Relevé**, pour un administrateur et un nouveau relevé :
+- « Ajouter une ligne » sous chaque partie : la ligne (cuve, cuves reliées, conso et divers, ou camion) s'ajoute à la fin de cette partie ;
+- « Ajouter une partie à la fiche » : nouvelle partie (ex. AdBlue), placée avant les camions ;
+- le crayon de chaque ligne : modifier (partie, produit, repère, capacité, seuil bas, n° de cuve ALX, prix moyen) ou retirer la ligne (deux clics).
+
+Même enregistrement que l'onglet Dépôts (`rs_enregistrer_depot`) : contrôle en base (`rs_valider_lignes`) et trace dans l'historique. Les identifiants des lignes existantes ne changent jamais : le brouillon en cours, les relevés passés et leurs PDF restent rattachés. Un relevé en modification garde la fiche de son jour (pas de bouton).
 `js/config.js` ne sert plus qu'à la première installation (le script 20 n'écrase plus une fiche existante) et aux tests.
