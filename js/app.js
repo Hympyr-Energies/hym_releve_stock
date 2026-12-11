@@ -783,7 +783,8 @@ function renderValeurCorps() {
   $('#dValSous').textContent = `Quantités et prix moyen d'achat (HT) de Logimatique, rapprochés des relevés de clôture de ${C.libelleMois(k)} (cuves et camions). Écart = relevé − Logimatique.`;
   const notes = [];
   if (res.depotP) notes.push(`<div class="tile note-ro">${ic('alert')}<div><b>Achat-revente (P) : ${C.litresArrondis(res.depotP.litres)} L pour ${eur(res.depotP.valeur)}, au lieu de 0</b><span>Produit acheté et encore en camion avant livraison, ou consommation interne pas encore refacturée : à justifier ligne par ligne avant de retenir la valeur.</span></div></div>`);
-  if (res.identique) notes.push(`<div class="tile note-ro">${ic('alert')}<div><b>Quantités identiques aux relevés : écarts non mesurables</b><span>Cet export a été fait après la saisie de l'inventaire dans Logimatique. La valeur est utilisable ; pour les écarts, il faut le stock avant inventaire ou les écritures d'écart.</span></div></div>`);
+  const ids = res.depotsIdentiques, tous = res.identique;
+  if (ids.length) notes.push(`<div class="tile note-ro">${ic('alert')}<div><b>${tous ? 'Quantités identiques aux relevés : écarts non mesurables' : `Écarts non mesurables pour ${ids.length} dépôt${ids.length > 1 ? 's' : ''} sur ${res.depots.filter(d => d.ecart !== null).length} : ${esc(ids.map(nomDepotLogi).join(', '))}`}</b><span>Quantités égales au relevé au litre près : l'export a été fait après la saisie de l'inventaire dans Logimatique. La valeur est utilisable ; pour mesurer les écarts, il faut le stock avant inventaire ou les écritures d'écart.</span></div></div>`);
   const neg = res.depots.flatMap(d => d.rows.filter(r => r.litres < 0).map(r => `${nomDepotLogi(d.depot)} · ${r.libelle}`));
   if (neg.length) notes.push(`<div class="tile note-ro">${ic('alert')}<div><b>Quantité négative dans Logimatique</b><span>${esc(neg.join(', '))} : à corriger dans Logimatique.</span></div></div>`);
   $('#dValEtat').innerHTML = notes.join('');

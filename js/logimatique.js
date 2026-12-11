@@ -123,6 +123,8 @@
       ecart: avecReleve.length ? avecReleve.reduce((s, x) => s + x.ecart, 0) : null,
       // Tous les écarts à 0 : l'export a été fait après la saisie de l'inventaire, il ne mesure pas d'écart.
       identique: avecReleve.length > 0 && avecReleve.every(x => x.rows.every(r => r.ecart === null || r.ecart === 0)),
+      // dépôts dont toutes les quantités sont égales au relevé (au litre près) : export probablement fait après l'inventaire
+      depotsIdentiques: avecReleve.filter(x => x.rows.every(r => r.ecart === null || r.ecart === 0)).map(x => x.depot),
       depotP: p && p.rows.some(r => r.litres) ? p : null };
   }
 
