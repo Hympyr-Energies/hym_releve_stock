@@ -248,6 +248,11 @@
         // immatriculation : écrite à la main (fiche vierge) ou saisie
         box(c.x, y, c.w, h, 2.6, K.action); box(c.x + 1.3, y, c.w - 1.3, h, 2.2, K.sauge); fill(K.sauge); doc.rect(c.x + 1.3, y, 3, h, 'F');
         font('semibold', 6, K.deep); doc.text('Immatriculation', c.x + 5.3, y + 1.6 + 6 * .3528, { charSpace: .2 });
+        if (v.p) {   // camion « achat-revente (P) » : mention à droite du libellé, seulement si elle tient sans le toucher
+          font('semibold', 6, K.deep); const finLib = c.x + 5.3 + tw('Immatriculation', .2) + 2, droite = c.x + c.w - 2;
+          const t = ['ACHAT-REVENTE (P)', '(P)'].find(x => { font('bold', 5.6); return droite - tw(x) >= finLib; });
+          if (t) { font('bold', 5.6, '#8A5A12'); doc.text(t, droite, y + 1.6 + 6 * .3528, { align: 'right' }); }
+        }
         const yL = y + h - Math.min(2.4, h * .22);
         if (v.immat) {   // valeur sous le libellé, sans chevauchement : la taille suit la hauteur libre de la case
           const libre = h - (1.6 + 6 * .3528) - .8 - 1.3, sMax = Math.min(9.5, libre / (.3528 * .72));

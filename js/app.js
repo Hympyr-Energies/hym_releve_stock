@@ -236,6 +236,7 @@ function renderReleve() {
   $('#rCom').oninput = e => { S.commentaire = e.target.value; sauverBrouillon(); };
   $('#rSave').onclick = enregistrer;
   $('#rSecs').addEventListener('input', surSaisie);
+  $('#rSecs').addEventListener('click', basculerP);
   infoDepot(); majTout();
 }
 /* Sections de la fiche du dépôt (ou du relevé en cours de modification) */
@@ -272,12 +273,13 @@ async function changerFiche() {
 function ligneForm(l, { jauge, prix, lecture, edl }) {
   const v = S.form[l.id] || {}, dis = lecture ? 'disabled' : '', coul = couleurLigne(l);
   const inp = (champ, ph, cls = '', lib = '') => `<input class="in ${cls}" data-id="${l.id}" data-champ="${champ}" value="${esc(v[champ] ?? '')}" placeholder="${esc(ph)}" ${['litres', 'prix', ...C.PRODUITS_CAMION].includes(champ) ? 'inputmode="decimal" autocomplete="off"' : ''} aria-label="${esc(lib || ph)}" ${dis}>`;
-  if (l.type === 'camion') return `<div class="fl cam" data-id="${l.id}">
-      <div class="fl-p div"><span class="ico">${ic('truck')}</span><div class="fl-t"><b>Camion</b><span>Choisie dans la liste</span></div>${edl ? btnEdLigne(l) : ''}</div>
+  if (l.type === 'camion') { const enP = estP(v.p); return `<div class="fl cam ${enP ? 'p' : ''}" data-id="${l.id}">
+      <div class="fl-p div"><span class="ico">${ic('truck')}</span><div class="fl-t"><b>Camion</b>
+        <button type="button" class="cam-p ${enP ? 'on' : ''}" data-camp="${l.id}" aria-pressed="${enP}" ${dis} title="Achat-revente : les litres de ce camion sont comptés dans le dépôt P, pas dans ce dépôt" aria-label="Camion en achat-revente, compté dans le dépôt P"><span class="bx">${ic('check')}</span>Dépôt P</button></div>${edl ? btnEdLigne(l) : ''}</div>
       <label class="fl-f">Immatriculation<span class="u-wrap cb-wrap">${inp('immat', lecture ? '' : 'Choisir…', 'immat', 'Immatriculation du camion')
         .replace('<input ', `<input role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="cbPop" autocomplete="off" spellcheck="false" `)}<em class="cb-ch">${ic('dn')}</em></span></label>
       ${C.PRODUITS_CAMION.map(p => { const pr = C.PRODUITS[p]; return `<label class="fl-f prod" style="--c:${pr.couleur}"><span><i class="dot" style="background:${pr.couleur}"></i>${esc(pr.court)}</span><span class="u-wrap">${inp(p, '0', 'num', `${pr.court}, litres`)}<em>L</em></span></label>`; }).join('')}
-      <div class="fl-err" data-err="${l.id}"></div></div>`;
+      <div class="fl-err" data-err="${l.id}"></div></div>`; }
   const cap = C.capaciteLitres(l), divers = l.type === 'divers';
   return `<div class="fl ${divers ? 'dv' : ''} ${jauge && !divers ? 'j' : ''} ${prix ? 'p' : ''}" data-id="${l.id}" style="--c:${coul}">
     <div class="fl-p ${divers ? 'div' : ''}" ${divers ? '' : `style="background:${coul};color:${estClair(coul) ? '#1D2226' : '#fff'}"`}>
@@ -292,6 +294,16 @@ function ligneForm(l, { jauge, prix, lecture, edl }) {
 const btnEdLigne = l => `<button type="button" class="fl-ed" data-act="ligne-modifier" data-lid="${esc(l.id)}" aria-label="Modifier la ligne ${esc(nomLigne(l))}" title="Modifier ou retirer la ligne">${ic('edit')}</button>`;
 const estClair = h => { const [r, g, b] = h.replace('#', '').match(/../g).map(x => parseInt(x, 16) / 255); return .2126 * r + .7152 * g + .0722 * b > .42; };
 
+/* Camion « achat-revente (P) » (11/12/2026) : ses litres sont comptés dans le dépôt P, pas dans le dépôt du relevé */
+const estP = x => x === true || x === '1' || x === 'true';
+function basculerP(e) {
+  const b = e.target.closest('[data-camp]'); if (!b || b.disabled) return;
+  const id = b.dataset.camp, f = S.form[id] = S.form[id] || {}, on = !estP(f.p);
+  if (on) f.p = '1'; else delete f.p;
+  b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); b.closest('.fl').classList.toggle('p', on);
+  sauverBrouillon(); majLigne(id); majBarre();
+  if (on) toast('Camion compté dans le dépôt P (achat-revente), pas dans ce dépôt');
+}
 function surSaisie(e) {
   const t = e.target.closest('input[data-id]'); if (!t) return;
   const id = t.dataset.id; (S.form[id] = S.form[id] || {})[t.dataset.champ] = t.value;
@@ -318,10 +330,10 @@ function majLigne(id) {
 }
 function majBarre() {
   const lignes = lignesForm(), R = C.normaliser(lignes, S.form, { jauge: jaugeForm() });
-  const n = Object.keys(R.valeurs).length, tot = somme(C.totaux(lignes, R.valeurs));
+  const n = Object.keys(R.valeurs).length, tot = somme(C.totaux(lignes, R.valeurs)), totP = somme(C.totauxP(lignes, R.valeurs));
   const t = $('#rBarTxt'); if (!t) return;
   t.innerHTML = R.erreurs.length ? `<span style="color:var(--err)">${ic('alert')} ${esc(R.erreurs[0].message)}${R.erreurs.length > 1 ? ` (+${R.erreurs.length - 1})` : ''}</span>`
-    : n ? `<b>${n}</b> ligne${n > 1 ? 's' : ''} renseignée${n > 1 ? 's' : ''} sur ${lignes.length}${tot ? ` · <b>${C.litresArrondis(tot)} L</b> en cuves et camions` : ''}` : 'Aucune ligne renseignée';
+    : n ? `<b>${n}</b> ligne${n > 1 ? 's' : ''} renseignée${n > 1 ? 's' : ''} sur ${lignes.length}${tot ? ` · <b>${C.litresArrondis(tot)} L</b> en cuves et camions` : ''}${totP ? ` · <b>${C.litresArrondis(totP)} L</b> en achat-revente (P)` : ''}` : 'Aucune ligne renseignée';
 }
 function infoDepot() {
   const f = fiche(S.depot), info = $('#rInfo'), box = $('#rExiste'); if (!info) return;
@@ -757,7 +769,7 @@ const nomDepotLogi = d => { const f = S.depots.find(x => String(x.code).toUpperC
 function renderValeur() {
   const arr = arretesLogi(), sel = $('#dValArr'), imp = $('#dValImp');
   imp.hidden = !S.admin; imp.disabled = !S.sql52; imp.onclick = ouvrirLogi;
-  sel.closest('label').hidden = !arr.length; $('#dValCsv').hidden = !arr.length;
+  sel.closest('label').hidden = !arr.length; $('#dValCsv').hidden = !arr.length; $('#dValAj').hidden = true;
   if (!arr.length) {
     $('#dValTitre').textContent = 'Valeur du stock'; $('#dValSous').textContent = ''; $('#dValEtat').innerHTML = $('#dValKpi').innerHTML = '';
     $('#dVal').innerHTML = `<div class="empty"><span class="ic">${ic('coins')}</span><h3>${S.sql52 ? 'Aucun stock Logimatique importé' : 'Script SQL 52 à exécuter'}</h3><p>${S.sql52
@@ -769,6 +781,8 @@ function renderValeur() {
   sel.innerHTML = arr.map(a => `<option value="${a}" ${a === S.d.arrete ? 'selected' : ''}>Arrêté au ${C.dateFr(a)}</option>`).join('');
   sel.onchange = () => { S.d.arrete = sel.value; const j = ++fonduJob; fondu(['#dVal', '#dValKpi', '#dValEtat', '#dValSous', '#dValTitre'].map(x => $(x)), () => { if (j === fonduJob) renderValeurCorps(); }); };
   $('#dValCsv').onclick = exporterValeur;
+  $('#dValAj').hidden = !S.admin; $('#dValAj').onclick = () => ouvrirLigneLogi(null);
+  $('#dVal').onclick = e => { const b = e.target.closest('[data-vl]'); if (b) ouvrirLigneLogi(b.dataset.vl); };
   renderValeurCorps();
 }
 function donneesValeur() {
@@ -782,9 +796,16 @@ function renderValeurCorps() {
   $('#dValTitre').textContent = `Valeur du stock · arrêté au ${C.dateFr(a)}`;
   $('#dValSous').textContent = `Quantités et prix moyen d'achat (HT) de Logimatique, rapprochés des relevés de clôture de ${C.libelleMois(k)} (cuves et camions). Écart = relevé − Logimatique.`;
   const notes = [];
-  if (res.depotP) notes.push(`<div class="tile note-ro">${ic('alert')}<div><b>Achat-revente (P) : ${C.litresArrondis(res.depotP.litres)} L pour ${eur(res.depotP.valeur)}, au lieu de 0</b><span>Produit acheté et encore en camion avant livraison, ou consommation interne pas encore refacturée : à justifier ligne par ligne avant de retenir la valeur.</span></div></div>`);
+  if (res.depotP) {
+    // P devrait être à 0, sauf camions achat-revente (cochés dans les relevés) et consommation interne pas encore refacturée
+    const P = res.depotP, cam = P.rows.reduce((s, r) => s + (r.connu ? r.releve || 0 : 0), 0), reste = P.litres - cam;
+    const autres = P.rows.filter(r => !r.connu && !r.seul && r.litres).map(r => `${r.produit} ${C.litresArrondis(r.litres)} L`);
+    notes.push(`<div class="tile ${reste ? 'note-ro' : 'note-ok'}">${ic(reste ? 'alert' : 'check')}<div><b>Achat-revente (P) : ${C.litresArrondis(P.litres)} L pour ${eur(P.valeur)}${cam ? `, dont ${C.litresArrondis(cam)} L en camions achat-revente` : ''}</b><span>${reste
+      ? `Reste ${C.litresArrondis(reste)} L à justifier${autres.length ? ` (${esc(autres.join(', '))} : consommation interne pas encore refacturée ?)` : ''}. Un camion chargé en achat-revente se coche « Dépôt P » dans la partie Camions du relevé.`
+      : 'Tout le stock P est expliqué par les camions cochés « Dépôt P » dans les relevés.'}</span></div></div>`);
+  }
   const ids = res.depotsIdentiques, tous = res.identique;
-  if (ids.length) notes.push(`<div class="tile note-ro">${ic('alert')}<div><b>${tous ? 'Quantités identiques aux relevés : écarts non mesurables' : `Écarts non mesurables pour ${ids.length} dépôt${ids.length > 1 ? 's' : ''} sur ${res.depots.filter(d => d.ecart !== null).length} : ${esc(ids.map(nomDepotLogi).join(', '))}`}</b><span>Quantités égales au relevé au litre près : l'export a été fait après la saisie de l'inventaire dans Logimatique. La valeur est utilisable ; pour mesurer les écarts, il faut le stock avant inventaire ou les écritures d'écart.</span></div></div>`);
+  if (ids.length) notes.push(`<div class="tile note-ro">${ic('alert')}<div><b>${tous ? 'Quantités identiques aux relevés : écarts non mesurables' : `Écarts non mesurables pour ${ids.length} dépôt${ids.length > 1 ? 's' : ''} sur ${res.depots.filter(d => d.ecart !== null && d.depot !== G.DEPOT_P).length} : ${esc(ids.map(nomDepotLogi).join(', '))}`}</b><span>Quantités égales au relevé au litre près : l'export a été fait après la saisie de l'inventaire dans Logimatique. La valeur est utilisable ; pour mesurer les écarts, il faut le stock avant inventaire ou les écritures d'écart.</span></div></div>`);
   const neg = res.depots.flatMap(d => d.rows.filter(r => r.litres < 0).map(r => `${nomDepotLogi(d.depot)} · ${r.libelle}`));
   if (neg.length) notes.push(`<div class="tile note-ro">${ic('alert')}<div><b>Quantité négative dans Logimatique</b><span>${esc(neg.join(', '))} : à corriger dans Logimatique.</span></div></div>`);
   $('#dValEtat').innerHTML = notes.join('');
@@ -793,12 +814,15 @@ function renderValeurCorps() {
     + kpi('Stock Logimatique', `${C.litresArrondis(res.litres)} L`, res.litres ? `prix moyen ${C.eurosL(res.valeur / res.litres)} €/L` : '')
     + kpi('Écart relevé − Logimatique', res.ecart === null ? '—' : `${res.ecart > 0 ? '+' : res.ecart < 0 ? '−' : ''}${C.litresArrondis(Math.abs(res.ecart))} L`,
       res.ecart === null ? `aucun relevé de ${C.libelleMois(k)}` : `${nEc} dépôt${nEc > 1 ? 's' : ''} rapproché${nEc > 1 ? 's' : ''}`, res.ecart === null ? '' : res.ecart ? 'warn' : 'ok');
-  const ligne = r => `<tr class="${r.litres < 0 ? 'neg' : ''}"><td>${r.seul ? '' : `<span class="code-l">${esc(r.produit)}</span>`}${esc(libProduitLogi(r))}${r.seul ? '<span class="s">relevé seulement, sans code Logimatique</span>' : !r.connu && r.designation && r.designation !== r.libelle ? `<span class="s">${esc(r.designation)}</span>` : ''}</td>
+  const ed = S.admin && S.sql52, marque = r => r.ajoute ? '<span class="chip mod" title="Ligne ajoutée dans l\'outil">ajoutée</span>'
+    : r.modifie ? `<span class="chip mod" title="${esc(`Import Logimatique : ${C.m3(r.m3_import * 1000)} m³ à ${C.euros(+r.prix_import)} €/m³`)}">modifiée</span>` : '';
+  const crayon = (r, d) => ed && !r.seul ? `<button type="button" class="icon-btn sm mag vl-ed" data-vl="${esc(d.depot)}|${esc(r.produit)}" aria-label="Modifier ${esc(r.produit)} · ${esc(nomDepotLogi(d.depot))}" title="Modifier ou retirer la ligne">${ic('edit')}</button>` : '';
+  const ligne = (r, d) => `<tr class="${r.litres < 0 ? 'neg' : ''}"><td><span class="vl-p">${crayon(r, d)}<span>${r.seul ? '' : `<span class="code-l">${esc(r.produit)}</span>`}${esc(libProduitLogi(r))}${marque(r)}${r.seul ? '<span class="s">relevé seulement, sans code Logimatique</span>' : !r.connu && r.designation && r.designation !== r.libelle ? `<span class="s">${esc(r.designation)}</span>` : ''}</span></span></td>
     <td class="r num">${r.litres === null ? '<span class="s">—</span>' : C.litresArrondis(r.litres)}</td><td class="r num">${r.releve === null ? '<span class="s">—</span>' : C.litresArrondis(r.releve)}</td>
     <td class="r num">${r.ecart === null ? '<span class="s">—</span>' : deltaHTML(r.ecart)}</td><td class="r num">${r.prixL === null ? '' : C.eurosL(r.prixL) + ' €/L'}</td>
     <td class="r num">${r.valeur === null ? '<span class="s">—</span>' : '<b>' + C.euros(r.valeur) + ' €</b>'}</td></tr>`;
   $('#dVal').innerHTML = `<table class="g t-val"><thead><tr><th>Produit</th><th class="r">Logimatique</th><th class="r">Relevé</th><th class="r">Écart</th><th class="r">Prix moyen</th><th class="r">Valeur HT</th></tr></thead>
-    ${res.depots.map(d => `<tbody><tr class="sec"><td colspan="5">${esc(d.depot)} · ${esc(nomDepotLogi(d.depot))}${d.depot !== G.DEPOT_P ? (d.releve ? ` · relevé du ${C.dateFr(d.releve.date_stock)}` : ` · aucun relevé de ${esc(C.libelleMois(k))}`) : ''}</td><td class="r num">${eur(d.valeur)}</td></tr>${d.rows.map(ligne).join('')}</tbody>`).join('')}
+    ${res.depots.map(d => `<tbody><tr class="sec"><td colspan="5">${esc(d.depot)} · ${esc(nomDepotLogi(d.depot))}${d.depot !== G.DEPOT_P ? (d.releve ? ` · relevé du ${C.dateFr(d.releve.date_stock)}` : ` · aucun relevé de ${esc(C.libelleMois(k))}`) : ''}</td><td class="r num">${eur(d.valeur)}</td></tr>${d.rows.map(r => ligne(r, d)).join('')}</tbody>`).join('')}
     <tfoot><tr><td><b>Total</b></td><td class="r num"><b>${C.litresArrondis(res.litres)}</b></td><td></td><td class="r num">${res.ecart === null ? '' : deltaHTML(res.ecart)}</td><td class="r num">${res.litres ? C.eurosL(res.valeur / res.litres) + ' €/L' : ''}</td><td class="r num"><b>${eur(res.valeur)}</b></td></tr></tfoot></table>`;
 }
 function exporterValeur() {
@@ -880,6 +904,61 @@ async function importerLogi() {
   if (S.d.board === 'valeur') fondu([$('#v-donnees .board[data-board="valeur"]')], renderValeur); else allerBoard('valeur');
   chargerJournal(); toast(`Stock Logimatique au ${C.dateFr(LOGI.date)} importé · ${data} ligne${data > 1 ? 's' : ''}`);
 }
+/* Correction d'une ligne Logimatique dans l'outil (11/12/2026) : quantité et prix moyen modifiables, ligne ajoutée ou retirée.
+   Valeur = m³ × prix (€/m³), recalculée en base. La valeur importée d'origine est gardée et chaque correction est tracée. */
+const VL = { cle: null, envoi: false };
+function ouvrirLigneLogi(cle) {
+  if (!S.admin) return;
+  const [d, p] = cle ? cle.split('|') : [null, null];
+  const x = cle ? S.logi.find(l => l.arrete_le === S.d.arrete && l.depot === d && l.produit === p) : null;
+  if (cle && !x) return;
+  VL.cle = cle; VL.envoi = false;
+  $('#vlTitre').textContent = x ? `${nomDepotLogi(d)} · ${(G.PRODUITS_LOGI[p] || {}).libelle || x.designation || p}` : 'Ajouter une ligne';
+  $('#vlSous').textContent = `Arrêté au ${C.dateFr(S.d.arrete)}. Valeur = quantité × prix moyen. La correction est tracée dans l'historique${x && x.origine !== 'saisie' ? ' et la valeur importée reste visible' : ''}.`;
+  const num = v => v === null || v === undefined ? '' : String(+v).replace('.', ',');
+  $('#vlDepot').value = d || ''; $('#vlProduit').value = p || ''; $('#vlDes').value = x ? x.designation || '' : '';
+  $('#vlM3').value = x ? num(x.m3) : ''; $('#vlPrix').value = x ? num(x.prix_m3) : '';
+  $('#vlDepot').disabled = $('#vlProduit').disabled = !!x;
+  $('#vlOrig').innerHTML = x && x.m3_import !== null && x.m3_import !== undefined ? `${ic('clock')}<span>Import Logimatique : <b>${C.m3(x.m3_import * 1000)} m³</b> à <b>${C.euros(+x.prix_import)} €/m³</b></span>` : '';
+  $('#vlOrig').hidden = !$('#vlOrig').innerHTML;
+  $('#vlSuppr').hidden = !x; $('#vlSuppr').dataset.confirme = ''; $('#vlSuppr').lastChild.textContent = 'Retirer la ligne';
+  $('#vlErr').textContent = ''; majValeurLogi();
+  ouvrir($('#vlOverlay'));
+}
+function lireVL() {
+  const n = id => { const v = G.nombre($(id).value); return v === null || Number.isNaN(v) ? null : v; };
+  return { depot: G.depot($('#vlDepot').value), produit: $('#vlProduit').value.trim().toUpperCase(), designation: $('#vlDes').value.trim(), m3: n('#vlM3'), prix: n('#vlPrix') };
+}
+function majValeurLogi() {
+  const v = lireVL(), ok = v.m3 !== null && v.prix !== null;
+  $('#vlVal').innerHTML = ok ? `<span>${C.litresArrondis(v.m3 * 1000)} L × ${C.eurosL(v.prix / 1000)} €/L</span><b>${C.euros(Math.round(v.m3 * v.prix * 100) / 100)} € HT</b>` : '<span>Valeur calculée</span><b>—</b>';
+}
+['#vlM3', '#vlPrix'].forEach(s => $(s).addEventListener('input', majValeurLogi));
+$('#vlForm').onsubmit = async e => {
+  e.preventDefault(); if (VL.envoi) return;
+  const v = lireVL(), err = $('#vlErr');
+  const m = !/^[A-Z0-9]{1,6}$/.test(v.depot) ? 'Indiquez le n° du dépôt (ou P).' : !/^[A-Z0-9]{1,20}$/.test(v.produit) ? 'Indiquez le code produit Logimatique (1, 2, 2XTL…).'
+    : v.m3 === null ? 'Indiquez la quantité en m³.' : v.prix === null || v.prix < 0 ? 'Indiquez le prix moyen en €/m³.' : '';
+  if (m) { err.textContent = m; return; }
+  if (!VL.cle && S.logi.some(l => l.arrete_le === S.d.arrete && l.depot === v.depot && l.produit === v.produit)) { err.textContent = `Le produit ${v.produit} existe déjà pour ce dépôt : modifiez-le avec son crayon.`; return; }
+  VL.envoi = true; $('#vlOk').disabled = true;
+  const { error } = await sb.rpc('rs_logimatique_ligne', { p_arrete: S.d.arrete, p_depot: v.depot, p_produit: v.produit, p_designation: v.designation, p_m3: v.m3, p_prix: v.prix });
+  VL.envoi = false; $('#vlOk').disabled = false;
+  if (error) { err.textContent = /Could not find the function|schema cache/i.test(error.message || '') ? 'Exécutez d\'abord 54b_releve_logimatique_modifiable.sql dans Supabase.' : msgErreur(error, 'Correction non enregistrée'); return; }
+  await rechargerLogi(); fermer($('#vlOverlay'));
+  fondu(['#dVal', '#dValKpi', '#dValEtat'].map(x => $(x)), renderValeurCorps); chargerJournal();
+  toast(VL.cle ? `Ligne ${v.produit} corrigée · ${nomDepotLogi(v.depot)}` : `Ligne ${v.produit} ajoutée · ${nomDepotLogi(v.depot)}`);
+};
+$('#vlSuppr').onclick = async () => {
+  const b = $('#vlSuppr');
+  if (!b.dataset.confirme) { b.dataset.confirme = '1'; b.lastChild.textContent = 'Confirmer le retrait'; return; }
+  const [d, p] = VL.cle.split('|');
+  const { error } = await sb.rpc('rs_logimatique_retirer', { p_arrete: S.d.arrete, p_depot: d, p_produit: p });
+  if (error) { $('#vlErr').textContent = /Could not find the function|schema cache/i.test(error.message || '') ? 'Exécutez d\'abord 54b_releve_logimatique_modifiable.sql dans Supabase.' : msgErreur(error, 'Ligne non retirée'); return; }
+  await rechargerLogi(); fermer($('#vlOverlay'));
+  if (!S.logi.some(l => l.arrete_le === S.d.arrete)) renderValeur(); else fondu(['#dVal', '#dValKpi', '#dValEtat'].map(x => $(x)), renderValeurCorps);
+  chargerJournal(); toast(`Ligne ${p} retirée · ${nomDepotLogi(d)}`);
+};
 async function rechargerLogi() { const r = await sb.from('rs_logimatique').select('*'); S.sql52 = !r.error; S.logi = r.error ? [] : r.data || []; }
 $('#logiOk').onclick = importerLogi;
 
@@ -1006,7 +1085,7 @@ function voirReleve(r) {
   $('#vTitle').textContent = `${f.nom} · stock au ${C.dateFr(r.date_stock)}`;
   $('#vSous').textContent = `Enregistré le ${j} à ${h} par ${r.cree_par_email}${r.releve_par ? `, relevé effectué par ${r.releve_par}` : ''}${r.modifie_le ? `. Modifié le ${dateHeure(r.modifie_le).j} par ${r.modifie_par_email}` : ''}.`;
   const cell = (l, v) => {
-    if (l.type === 'camion') return `<td>${esc(v.immat || '')}</td><td class="r num" colspan="2">${C.PRODUITS_CAMION.filter(p => typeof v[p] === 'number').map(p => `${C.PRODUITS[p].court} ${C.litres(v[p])} L`).join(' · ')}</td>`;
+    if (l.type === 'camion') return `<td>${esc(v.immat || '')}${v.p ? ' <span class="chip p-chip">Achat-revente (P)</span>' : ''}</td><td class="r num" colspan="2">${C.PRODUITS_CAMION.filter(p => typeof v[p] === 'number').map(p => `${C.PRODUITS[p].court} ${C.litres(v[p])} L`).join(' · ')}</td>`;
     return `<td>${esc(sousLigne(l))}</td><td class="r num">${typeof v.litres === 'number' ? L(v.litres) : ''}</td><td class="r num">${typeof v.prix === 'number' ? C.eurosL(C.prixLitre(v.prix)) + ' €/L' : v.jauge ? 'jauge ' + esc(v.jauge) : ''}</td>`;
   };
   $('#vCorps').innerHTML = `${r.commentaire ? `<div class="tile note-ro">${ic('edit')}<div><b>Commentaire</b><span>${esc(r.commentaire)}</span></div></div>` : ''}
@@ -1069,6 +1148,8 @@ function decrireJournal(e) {
     case 'camion_modifie': return { i: 'truck', c: '', t: `Immatriculation modifiée · ${d.immat}`, p: `Avant : ${d.avant}`, l: [] };
     case 'camion_supprime': return { i: 'trash', c: 'err', t: `Immatriculation retirée · ${d.immat}`, p: 'Les relevés déjà enregistrés la conservent', l: [] };
     case 'logimatique_importe': return { i: 'coins', c: '', t: `Stock Logimatique importé · arrêté au ${C.dateFr(d.arrete_le)}`, p: `${d.lignes} ligne${d.lignes > 1 ? 's' : ''} · dépôt${(d.depots || []).length > 1 ? 's' : ''} ${(d.depots || []).join(', ')}`, l: [] };
+    case 'logimatique_modifie': return { i: 'coins', c: '', t: `Stock Logimatique ${d.ajout ? 'complété' : 'corrigé'} · ${d.produit}, ${d.depot === 'P' ? 'achat-revente (P)' : 'dépôt ' + d.depot}`, p: `Arrêté au ${C.dateFr(d.arrete_le)}`, l: [`${d.ajout ? '' : `${C.litres(d.m3_avant)} m³ à ${C.euros(d.prix_avant)} €/m³ → `}${C.litres(d.m3)} m³ à ${C.euros(d.prix_m3)} €/m³`] };
+    case 'logimatique_retire': return { i: 'trash', c: 'err', t: `Ligne Logimatique retirée · ${d.produit}, ${d.depot === 'P' ? 'achat-revente (P)' : 'dépôt ' + d.depot}`, p: `Arrêté au ${C.dateFr(d.arrete_le)} · copie conservée`, l: d.copie ? [`${C.litres(d.copie.m3)} m³ à ${C.euros(d.copie.prix_m3)} €/m³`] : [] };
     case 'logimatique_supprime': return { i: 'trash', c: 'err', t: `Stock Logimatique supprimé · arrêté au ${C.dateFr(d.arrete_le)}`, p: `${d.lignes} ligne${d.lignes > 1 ? 's' : ''}`, l: [] };
     case 'frequence_modifiee': return { i: 'clock', c: '', t: `Rythme de relevé · ${(FREQUENCES[d.apres] || {}).libelle || d.apres}`, p: d.avant ? `Avant : ${((FREQUENCES[d.avant] || {}).libelle || d.avant).toLowerCase()}` : '', l: [] };
     case 'acces_ajoute': return { i: 'key', c: 'acces', t: `Accès ajouté · ${d.email || ''}`, p: `Rôle : ${ROLE_L[d.role] || d.role}${d.expire_le ? ` jusqu'au ${dateHeure(d.expire_le).j}` : ''}`, l: [] };

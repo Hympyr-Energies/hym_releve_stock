@@ -157,6 +157,8 @@
       if (l.type === 'camion') {
         const immat = texte(s.immat, 20); if (immat) v.immat = immat.toUpperCase();
         PRODUITS_CAMION.forEach(p => { const n = num(l, p, s[p], { libelle: `Camion ${immat || ''} ${PRODUITS[p].court}`.replace(/\s+/g, ' ') }); if (n !== null) v[p] = n; });
+        // Camion rattaché au dépôt P (achat-revente, 11/12/2026) : compté dans P, pas dans le dépôt
+        if (Object.keys(v).length && (s.p === true || s.p === '1' || s.p === 'on' || s.p === 'true')) v.p = true;
       } else {
         const n = num(l, 'litres', s.litres, { max: capaciteLitres(l), libelle: lib }); if (n !== null) v.litres = n;
         if (l.prix) { const p = num(l, 'prix', s.prix, { libelle: `${lib} · prix moyen`, dec: 4 }); if (p !== null) v.prix = p; }
@@ -175,14 +177,22 @@
     return l.cuve ? `${p.nom} · ${l.cuve}` : p.nom;
   }
 
-  /* Totaux en litres par produit (cuves + cuves reliées + camions). Les lignes « divers » sont à part. */
+  /* Totaux en litres par produit (cuves + cuves reliées + camions). Les lignes « divers » sont à part.
+     Un camion « achat-revente (P) » n'entre pas dans les totaux du dépôt (même règle que rs_totaux, SQL 54a). */
   function totaux(lignes, valeurs) {
     const t = {}, add = (p, n) => { if (typeof n === 'number') t[p] = (t[p] || 0) + n; };
     lignes.forEach(l => {
       const v = valeurs[l.id]; if (!v) return;
-      if (l.type === 'camion') PRODUITS_CAMION.forEach(p => add(p, v[p]));
+      if (l.type === 'camion') { if (!v.p) PRODUITS_CAMION.forEach(p => add(p, v[p])); }
       else if (l.type !== 'divers') add(l.produit, v.litres);
     });
+    return t;
+  }
+  /* Litres des camions rattachés au dépôt P (achat-revente), par produit */
+  function totauxP(lignes, valeurs) {
+    const t = {};
+    (lignes || []).forEach(l => { const v = (valeurs || {})[l.id]; if (l.type !== 'camion' || !v || !v.p) return;
+      PRODUITS_CAMION.forEach(p => { if (typeof v[p] === 'number') t[p] = (t[p] || 0) + v[p]; }); });
     return t;
   }
   /* Stock en cuve uniquement (hors camions), par produit, avec la capacité correspondante */
@@ -273,7 +283,7 @@
     const lignes = fiches.map(f => {
       const r = releves.filter(x => x.depot_code === f.code && moisCloture(x.date_stock) === k).sort((a, b) => a.date_stock < b.date_stock ? 1 : -1)[0] || null;
       const tot = {}; if (r) Object.entries(r.totaux || {}).forEach(([p, n]) => { if (+n) tot[p] = +n; });
-      return { fiche: f, releve: r, totaux: tot, total: Object.values(tot).reduce((a, b) => a + b, 0) };
+      return { fiche: f, releve: r, totaux: tot, total: Object.values(tot).reduce((a, b) => a + b, 0), totauxP: r ? totauxP(r.lignes, r.valeurs) : {} };
     });
     const totaux = {}; lignes.forEach(l => Object.entries(l.totaux).forEach(([p, n]) => totaux[p] = (totaux[p] || 0) + n));
     return { mois: k, lignes, totaux, total: Object.values(totaux).reduce((a, b) => a + b, 0),
@@ -299,7 +309,7 @@
     return '﻿' + lignes.map(l => l.map(cell).join(';')).join('\r\n') + '\r\n';
   }
 
-  const API = { moisCloture, libelleMois, cloture, moisDisponibles, consoValorisee, csv, formeImmat, immatValide, cleImmat, filtrerImmat, surligneImmat, reappro, syntheseReappro, PRODUITS, ORDRE_PRODUITS, PRODUITS_CAMION, DIVERS, FICHES, fiche, capaciteLitres, sections, aPrix, normaliser, libelleLigne, totaux, remplissage, lireNombre, litres, litresArrondis, m3, euros, prixLitre, eurosL, dateFr };
+  const API = { moisCloture, libelleMois, cloture, moisDisponibles, consoValorisee, csv, formeImmat, immatValide, cleImmat, filtrerImmat, surligneImmat, reappro, syntheseReappro, PRODUITS, ORDRE_PRODUITS, PRODUITS_CAMION, DIVERS, FICHES, fiche, capaciteLitres, sections, aPrix, normaliser, libelleLigne, totaux, remplissage, totauxP, lireNombre, litres, litresArrondis, m3, euros, prixLitre, eurosL, dateFr };
   if (typeof module === 'object' && module.exports) module.exports = API;
   else racine.RS_CONFIG = API;
 })(typeof window !== 'undefined' ? window : globalThis);

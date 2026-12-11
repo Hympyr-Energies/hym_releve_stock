@@ -916,3 +916,36 @@ table.g tr.neg td{color:var(--err)}
 @media (max-width:640px){.hors-mobile{display:none}}
 #logiApercu .imp-resume b{white-space:nowrap}
 @media (max-width:640px){#logiApercu .imp-t td,#logiApercu .imp-t th{padding-left:6px;padding-right:6px}#logiApercu .imp-dep{padding:14px 10px}#logiApercu .code-l{min-width:0;margin-right:6px}}
+
+/* Camion « achat-revente (P) » (11/12/2026) */
+.cam-p{display:inline-flex;align-items:center;gap:6px;margin-top:3px;padding:2px 8px 2px 3px;border-radius:999px;border:1px solid transparent;background:none;font:inherit;font-size:11.5px;font-weight:600;color:var(--muted);cursor:pointer;white-space:nowrap;transition:background .3s var(--ease),color .3s var(--ease),border-color .3s var(--ease)}
+.cam-p .bx{width:15px;height:15px;border-radius:5px;border:1.5px solid var(--hair-2);display:grid;place-items:center;flex:none;transition:background .3s var(--ease),border-color .3s}
+.cam-p .bx svg{width:10px;height:10px;stroke-width:3.2;opacity:0;transition:opacity .2s}
+@media (hover:hover){.cam-p:not(:disabled):hover{background:color-mix(in srgb,var(--text) 6%,transparent)}}
+.cam-p.on{color:var(--warn);border-color:color-mix(in srgb,var(--warn) 45%,transparent);background:color-mix(in srgb,var(--warn) 10%,transparent)}
+.cam-p.on .bx{background:var(--warn);border-color:var(--warn);color:#fff}
+.cam-p.on .bx svg{opacity:1}
+.cam-p:disabled{cursor:default}
+.cam-p:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.fl.cam.p .fl-p.div{background:color-mix(in srgb,var(--warn) 12%,transparent)}
+.p-chip{color:var(--warn);border-color:color-mix(in srgb,var(--warn) 40%,transparent)}
+
+/* Valeur du stock : correction d'une ligne Logimatique (11/12/2026) */
+.vl-p{display:flex;align-items:center;gap:8px;min-width:0}
+.vl-p > span{min-width:0}
+.vl-ed{flex:none;width:30px;height:30px}
+.vl-ed svg{width:15px;height:15px}
+.chip.mod{margin-left:8px;padding:1px 8px;font-size:10.5px;color:var(--warn);background:color-mix(in srgb,var(--warn) 12%,transparent);vertical-align:1px}
+.vl-modal{max-width:560px}
+.vl-f{margin-top:18px}
+.vl-full{grid-column:1/-1}
+.vl-val{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:16px;padding:14px 18px}
+.vl-val span{font-size:13px;color:var(--muted)}
+.vl-val b{font-size:18px;color:var(--head);font-variant-numeric:tabular-nums}
+.vl-orig{display:flex;align-items:center;gap:8px;margin-top:12px;font-size:12.5px;color:var(--muted)}
+.vl-orig svg{flex:none;width:16px;height:16px}
+.vl-act{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:20px}
+.vl-act .sp{flex:1}
+@media (max-width:560px){.vl-f{grid-template-columns:minmax(0,1fr)}.vl-act .sp{display:none}.vl-act .btn{flex:1 1 auto}#vlSuppr{flex-basis:100%;order:3}}
+html[data-theme="dark"] .cam-p.on .bx{color:#1D2226}
+@media (min-width:1101px){.fl.cam .fl-p:has(.fl-ed) .ico{display:none}}

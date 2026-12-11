@@ -44,18 +44,18 @@ test('lecture : en-tête absent, quantité illisible, doublons additionnés', ()
   assert.equal(G.nombre('1 632,34'), 1632.34);
 });
 
-test('rapprochement : fioul = FOD + FOD4S, écart = relevé − Logimatique, produits relevés seuls, dépôt P', () => {
+test('rapprochement : fioul = FOD + FOD4S, HVO dans 2XTL, écart = relevé − Logimatique, produits relevés seuls, dépôt P', () => {
   const lignes = [...G.lireExport(A.lireCSV(DEPOT1)).lignes, ...G.lireExport(A.lireCSV(DEPOTP)).lignes];
   const cloture = { lignes: [{ fiche: { code: 1, nom: 'Dépôt un', court: 'Un' }, releve: { date_stock: '2026-11-30' },
-    totaux: { GO: 110500, GOXTL: 1200, FOD: 30000, FOD4S: 20000, HVO: 500 } }] };
-  const r = G.rapprocher(lignes, cloture, ['FOD', 'FOD4S', 'GO', 'GOXTL', 'HVO']);
+    totaux: { GO: 110500, GOXTL: 1200, FOD: 30000, FOD4S: 20000, HVO: 500, ADBLUE: 300 } }] };
+  const r = G.rapprocher(lignes, cloture, ['FOD', 'FOD4S', 'GO', 'GOXTL', 'HVO', 'ADBLUE']);
   const d1 = r.depots[0];
   assert.equal(d1.depot, '1');
   assert.deepEqual(d1.rows.map(x => [x.produit, x.litres, x.releve, x.ecart]),
-    [['1', 50000, 50000, 0], ['2', 100500, 110500, 10000], ['2XTL', 1200, 1200, 0], ['HVO', null, 500, null]]);
+    [['1', 50000, 50000, 0], ['2', 100500, 110500, 10000], ['2XTL', 1200, 1700, 500], ['ADBLUE', null, 300, null]]);
   assert.equal(d1.rows[0].prixL, 1.1);
   assert.equal(d1.valeur, 207910);
-  assert.equal(d1.ecart, 10000);
+  assert.equal(d1.ecart, 10500);
   assert.equal(r.depots[1].depot, 'P', 'le dépôt P vient en dernier');
   assert.equal(r.depotP.litres, 5000);
   assert.equal(r.valeur, 216160);
@@ -77,4 +77,21 @@ test('rapprochement : export fait après inventaire (tous les écarts nuls) et d
 test('rapprochement : ordre des produits 1, 2, 2E, 2XTL, 4, 4XTL puis autres codes', () => {
   const l = ['4XTL', '2C', '4', '2E', '1', '2XTL', '2'].map(p => ({ depot: '3', produit: p, designation: '', m3: 1, prix_m3: 1000, total_ht: 1000 }));
   assert.deepEqual(G.rapprocher(l, null).depots[0].rows.map(r => r.produit), ['1', '2', '2E', '2XTL', '4', '4XTL', '2C']);
+});
+
+test('camion « achat-revente (P) » : hors des totaux du dépôt, compté dans le dépôt P', () => {
+  const C = require('../js/config.js');
+  const lignes = [{ id: 'c1', type: 'camion', section: 'Camions' }, { id: 'c2', type: 'camion', section: 'Camions' }, { id: 'g', type: 'cuve', produit: 'GO', capacite: 70 }];
+  const n = C.normaliser(lignes, { c1: { immat: 'aa-123-bb', GO: '36 221', p: '1' }, c2: { GO: '1000' }, g: { litres: '5000' } });
+  assert.equal(n.valeurs.c1.p, true);
+  assert.equal(n.valeurs.c2.p, undefined);
+  assert.equal(C.normaliser(lignes, { c1: { p: '1' } }).vide, true, 'case P seule : rien à enregistrer');
+  assert.deepEqual(C.totaux(lignes, n.valeurs), { GO: 6000 });
+  assert.deepEqual(C.totauxP(lignes, n.valeurs), { GO: 36221 });
+  const cl = C.cloture([{ code: 1 }], [{ depot_code: 1, date_stock: '2026-11-30', lignes, valeurs: n.valeurs, totaux: C.totaux(lignes, n.valeurs) }], 2026 * 12 + 10);
+  const logi = [{ depot: '1', produit: '2', m3: 6, prix_m3: 1600, total_ht: 9600 }, { depot: 'P', produit: '2', m3: 36.221, prix_m3: 1600, total_ht: 57953.6 },
+    { depot: 'P', produit: '2C', designation: 'GASOIL CONSO INTERNE', m3: 5, prix_m3: 1650, total_ht: 8250 }];
+  const r = G.rapprocher(logi, cl);
+  assert.deepEqual(r.depots.map(d => [d.depot, d.ecart]), [['1', 0], ['P', 0]]);
+  assert.deepEqual(r.depots[1].rows.map(x => [x.produit, x.releve]), [['2', 36221], ['2C', null]]);
 });
