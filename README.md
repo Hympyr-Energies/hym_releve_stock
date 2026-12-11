@@ -79,6 +79,7 @@ Masquer un bouton n'est pas une protection : les tables n'acceptent que la lectu
 | `js/app.js` | Session du portail, données Supabase, onglets |
 | `js/alx.js` | Lecture de l'export ALX et rapprochement avec les fiches (aucune dépendance) |
 | `js/logimatique.js` | Lecture de l'export de stock Logimatique et rapprochement avec la clôture des relevés (aucune dépendance) |
+| `supabase/sql/52_releve_logimatique.sql` | Stock Logimatique valorisé : table rs_logimatique, import et suppression par un administrateur, tracés |
 | `supabase/sql/34_releve_camions_immat.sql` | Liste des immatriculations des camions (liste déroulante, gestion dans l'onglet Dépôts par un administrateur) |
 | `supabase/sql/33_releve_adblue.sql` | Produit AdBlue : colonne des camions, cuve possible dans un dépôt, contrôle et totaux en base |
 | `supabase/sql/32_releve_camion_fioul_4s.sql` | Colonne Fioul 4S des camions : contrôle et totaux en base |
