@@ -949,3 +949,7 @@ table.g tr.neg td{color:var(--err)}
 @media (max-width:560px){.vl-f{grid-template-columns:minmax(0,1fr)}.vl-act .sp{display:none}.vl-act .btn{flex:1 1 auto}#vlSuppr{flex-basis:100%;order:3}}
 html[data-theme="dark"] .cam-p.on .bx{color:#1D2226}
 @media (min-width:1101px){.fl.cam .fl-p:has(.fl-ed) .ico{display:none}}
+/* Valeur du stock : le libellé passe à la ligne, les chiffres ne sont jamais rognés (11/12/2026) */
+table.t-val td:first-child{white-space:normal;width:100%;min-width:200px}
+table.t-val td:first-child .s{display:block;margin-top:2px;font-size:12.5px;line-height:1.35;color:var(--muted);white-space:normal;overflow-wrap:anywhere}
+table.t-val td:first-child .vl-p > span{line-height:1.4}
