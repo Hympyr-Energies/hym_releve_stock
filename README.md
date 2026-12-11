@@ -26,6 +26,7 @@ Consigne de Quentin (05/12/2026) : chaque bloc répond à une décision. Le tabl
 | Comptabilité | Valeur du stock | Quelle valeur de stock retenir à la clôture ? | DAF et comptabilité, clôture : stock Logimatique au prix moyen d'achat HT par dépôt et par produit, rapproché des relevés du même mois (écart = relevé − Logimatique), alerte si le dépôt P (achat-revente) n'est pas à 0 ou si une quantité est négative, export CSV |
 | Comptabilité | Conso interne | Combien refacture-t-on en consommation interne ? | Comptabilité : volume facturé × prix facturé au litre des lignes « consommation interne et divers », par période et par dépôt, export CSV |
 
+- Camion « Dépôt P » (case sous « Camion », SQL 54a) : produit acheté et gardé en camion avant livraison (achat-revente). Ses litres restent dans le relevé mais ne comptent plus dans le stock du dépôt ; ils sont rapprochés du dépôt P de Logimatique. La fiche PDF porte la mention « ACHAT-REVENTE (P) ».
 - Un relevé fait du 26 au 5 du mois suivant compte pour la clôture du mois (le plus récent s'il y en a plusieurs).
 - Les réglages du camion complet et du seuil bas (SQL 30) ne sont plus modifiables dans l'outil (consigne du 07/12/2026) : les valeurs en base restent appliquées (30 m³ et 20 % par défaut). Le seuil propre à une cuve se règle toujours dans l'onglet Dépôts.
 
@@ -42,8 +43,10 @@ Bouton « Importer l'export ALX » de l'onglet Relevé (rôles saisie et admin).
 
 Données › Valeur du stock › « Importer Logimatique » (administrateurs, après le script SQL 52). Un ou plusieurs exports de stock, un CSV par dépôt (Windows-1252, « ; » : Date;Dépôt;Localisation;Code Produit;Désignation Produit;Unité;Quantité;Prix Achat H.T.;Total H.T.).
 - La colonne Date est celle du dernier mouvement ; l'arrêté est choisi à l'import (par défaut la date la plus récente).
-- Codes : 1 = fioul (ordinaire et 4 saisons confondus), 2 gazole, 2E gazole efficient, 2XTL gazole XTL, 4 GNR, 4XTL GNR XTL. Les autres codes (conso interne 2C, 2CS…) sont gardés et valorisés, sans rapprochement.
-- Réimporter un dépôt pour le même arrêté remplace ses lignes. Chaque import est tracé dans l'historique.
+- Codes : 1 = fioul (ordinaire et 4 saisons confondus), 2 gazole, 2E gazole efficient, 2XTL gazole XTL et HVO (DAF, 11/12/2026), 4 GNR, 4XTL GNR XTL. Les autres codes (conso interne 2C, 2CS…) sont gardés et valorisés, sans rapprochement.
+- Réimporter un dépôt pour le même arrêté remplace ses lignes (corrections comprises). Chaque import est tracé dans l'historique.
+- Correction dans l'outil (administrateurs, SQL 54b) : le crayon d'une ligne modifie la quantité (m³) et le prix moyen (€/m³), ou retire la ligne ; « Ajouter une ligne » en crée une (transfert entre dépôts, produit manquant). Valeur = m³ × prix, recalculée en base. La valeur importée d'origine reste affichée (« modifiée ») et chaque correction est tracée.
+- Dépôt P (achat-revente) : son « relevé » est la somme des camions cochés « Dépôt P » dans les relevés du mois, tous dépôts confondus. Le reste (conso interne 2C, 2CS…) est signalé à justifier.
 - Un export fait après la saisie de l'inventaire donne des quantités identiques aux relevés : la valeur est juste, les écarts ne sont pas mesurables (l'outil le signale).
 - Lecture et rapprochement : js/logimatique.js, testés dans tests/logimatique.test.mjs (quantités fictives : le dépôt est public, aucun export réel n'y est versé).
 
@@ -79,6 +82,8 @@ Masquer un bouton n'est pas une protection : les tables n'acceptent que la lectu
 | `js/app.js` | Session du portail, données Supabase, onglets |
 | `js/alx.js` | Lecture de l'export ALX et rapprochement avec les fiches (aucune dépendance) |
 | `js/logimatique.js` | Lecture de l'export de stock Logimatique et rapprochement avec la clôture des relevés (aucune dépendance) |
+| `supabase/sql/54a_releve_camion_achat_revente.sql` | Camion rattaché au dépôt P : hors des totaux du dépôt (rs_totaux, rs_normaliser) |
+| `supabase/sql/54b_releve_logimatique_modifiable.sql` | Lignes Logimatique corrigées, ajoutées ou retirées par un administrateur, tracées |
 | `supabase/sql/52_releve_logimatique.sql` | Stock Logimatique valorisé : table rs_logimatique, import et suppression par un administrateur, tracés |
 | `supabase/sql/34_releve_camions_immat.sql` | Liste des immatriculations des camions (liste déroulante, gestion dans l'onglet Dépôts par un administrateur) |
 | `supabase/sql/33_releve_adblue.sql` | Produit AdBlue : colonne des camions, cuve possible dans un dépôt, contrôle et totaux en base |

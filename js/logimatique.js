@@ -19,7 +19,7 @@
     '1': { libelle: 'Fioul', produits: ['FOD', 'FOD4S'] },
     '2': { libelle: 'Gazole', produits: ['GO'] },
     '2E': { libelle: 'Gazole efficient', produits: ['GOEFF'] },
-    '2XTL': { libelle: 'Gazole XTL', produits: ['GOXTL'] },
+    '2XTL': { libelle: 'Gazole XTL et HVO', produits: ['GOXTL', 'HVO'] },   // HVO compris dans le 2XTL (DAF, 11/12/2026)
     '4': { libelle: 'GNR', produits: ['GNR'] },
     '4XTL': { libelle: 'GNR XTL', produits: ['GNRXTL'] }
   };
@@ -95,20 +95,29 @@
   /* Rapprochement d'un arrêté Logimatique avec la clôture du même mois (C.cloture) :
      par dépôt, une ligne par code produit, litres Logimatique, litres relevés, écart (relevé − Logimatique), valeur.
      Les produits relevés sans code Logimatique sont ajoutés (« relevé seulement »). */
+  function totalP(cloture) {
+    if (!cloture) return null;
+    const avec = cloture.lignes.filter(x => x.releve);
+    if (!avec.length) return null;
+    const t = {}; avec.forEach(x => Object.entries(x.totauxP || {}).forEach(([p, n]) => { t[p] = (t[p] || 0) + n; }));
+    return t;
+  }
   function rapprocher(lignes, cloture, ordreProduits) {
     const parDepot = new Map();
     lignes.forEach(l => { if (!parDepot.has(l.depot)) parDepot.set(l.depot, []); parDepot.get(l.depot).push(l); });
     // ordre explicite : les clés numériques d'un objet (« 1 », « 2 », « 4 ») passeraient avant « 2E »
     const ORDRE = ['1', '2', '2E', '2XTL', '4', '4XTL'], rangLogi = p => { const k = ORDRE.indexOf(p); return k < 0 ? 99 : k; };
     const depots = [...parDepot.entries()].map(([d, ls]) => {
-      const cl = cloture ? cloture.lignes.find(x => String(x.fiche.code).toUpperCase() === d) : null;
-      const tot = cl && cl.releve ? cl.totaux : null, couverts = new Set();
+      const cl = cloture && d !== DEPOT_P ? cloture.lignes.find(x => String(x.fiche.code).toUpperCase() === d) : null;
+      // Dépôt P : relevé = camions cochés « achat-revente (P) » dans les relevés du mois, tous dépôts confondus
+      const tot = d === DEPOT_P ? totalP(cloture) : cl && cl.releve ? cl.totaux : null, couverts = new Set();
       const rows = ls.slice().sort((a, b) => rangLogi(a.produit) - rangLogi(b.produit) || a.produit.localeCompare(b.produit)).map(l => {
         const map = PRODUITS_LOGI[l.produit], litres = Math.round(l.m3 * 1000);
         let releve = null;
         if (map && tot) { releve = map.produits.reduce((s, p) => s + (tot[p] || 0), 0); map.produits.forEach(p => couverts.add(p)); }
         return { produit: l.produit, libelle: map ? map.libelle : (l.designation || l.produit), designation: l.designation, connu: !!map,
-          litres, releve, ecart: releve === null ? null : Math.round(releve - litres), prixL: l.prix_m3 === null ? null : l.prix_m3 / 1000, valeur: l.total_ht, mouvement_le: l.mouvement_le };
+          litres, releve, ecart: releve === null ? null : Math.round(releve - litres), prixL: l.prix_m3 === null ? null : l.prix_m3 / 1000, valeur: l.total_ht, mouvement_le: l.mouvement_le,
+          m3: l.m3, prix_m3: l.prix_m3, modifie: !!l.modifie_le, ajoute: l.origine === 'saisie', m3_import: l.m3_import ?? null, prix_import: l.prix_import ?? null };
       });
       if (tot) (ordreProduits || Object.keys(tot)).filter(p => tot[p] && !couverts.has(p)).forEach(p => rows.push({ produit: p, libelle: p, connu: false, seul: true,
         litres: null, releve: Math.round(tot[p]), ecart: null, prixL: null, valeur: null }));
@@ -124,7 +133,7 @@
       // Tous les écarts à 0 : l'export a été fait après la saisie de l'inventaire, il ne mesure pas d'écart.
       identique: avecReleve.length > 0 && avecReleve.every(x => x.rows.every(r => r.ecart === null || r.ecart === 0)),
       // dépôts dont toutes les quantités sont égales au relevé (au litre près) : export probablement fait après l'inventaire
-      depotsIdentiques: avecReleve.filter(x => x.rows.every(r => r.ecart === null || r.ecart === 0)).map(x => x.depot),
+      depotsIdentiques: avecReleve.filter(x => x.depot !== DEPOT_P && x.rows.every(r => r.ecart === null || r.ecart === 0)).map(x => x.depot),
       depotP: p && p.rows.some(r => r.litres) ? p : null };
   }
 
