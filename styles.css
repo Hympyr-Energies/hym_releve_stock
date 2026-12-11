@@ -904,3 +904,15 @@ table.t-clot th:last-child,table.t-clot td:last-child{padding-right:20px}
   .remp-g{grid-template-columns:minmax(0,1fr)}
 }
 @media (prefers-reduced-motion:reduce){.remp-b,.remp-bi > .remp-g,.remp-ch{transition:none}}
+
+/* Données › Valeur du stock (Logimatique, 11/12/2026) */
+table.t-val td{height:auto;padding-top:10px;padding-bottom:10px}
+table.t-val tr.sec td{white-space:normal}
+table.g tr.neg td{color:var(--err)}
+.code-l{display:inline-block;min-width:38px;margin-right:10px;padding:1px 7px;border-radius:7px;font-size:11.5px;font-weight:700;letter-spacing:.04em;text-align:center;background:color-mix(in srgb,var(--text) 7%,transparent);color:var(--muted)}
+.val-notes{display:grid;gap:12px}
+.val-notes:not(:empty){margin-bottom:16px}
+@media (max-width:1180px){table.t-val td,table.t-val th{padding-left:12px;padding-right:12px}table.t-val .code-l{margin-right:6px}}
+@media (max-width:640px){.hors-mobile{display:none}}
+#logiApercu .imp-resume b{white-space:nowrap}
+@media (max-width:640px){#logiApercu .imp-t td,#logiApercu .imp-t th{padding-left:6px;padding-right:6px}#logiApercu .imp-dep{padding:14px 10px}#logiApercu .code-l{min-width:0;margin-right:6px}}

@@ -11,7 +11,7 @@
      administrateur, via rs_enregistrer_depot / rs_supprimer_depot / rs_reactiver_depot (script SQL 27).
    ===================================================================== */
 'use strict';
-const C = window.RS_CONFIG, A = window.RS_ALX;
+const C = window.RS_CONFIG, A = window.RS_ALX, G = window.RS_LOGI;
 const SB_URL = 'https://cmvkijtlkzfwnzipgstc.supabase.co', SB_KEY = 'sb_publishable_Q8HVlAGCLlpF5P3Gqsa_9g_fKDDD0bZ'; // clé publique par conception
 const PORTAIL_URL = 'https://hympyr-energies.github.io/portail/', OUTIL = 'releve_stock';
 let sb = null;
@@ -47,7 +47,8 @@ const I = {
   dn: '<path d="m6 9 6 6 6-6"/>',
   undo: '<path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/>',
   ledger: '<rect x="4.5" y="3.5" width="15" height="17" rx="2.5"/><path d="M9 3.5v17M12.5 8h3.5M12.5 12h3.5M12.5 16h2"/>',
-  euro: '<path d="M17.5 6.5A6.5 6.5 0 1 0 17.5 17.5"/><path d="M4.5 10.5h9M4.5 13.5h9"/>'
+  euro: '<path d="M17.5 6.5A6.5 6.5 0 1 0 17.5 17.5"/><path d="M4.5 10.5h9M4.5 13.5h9"/>',
+  coins: '<ellipse cx="9" cy="7" rx="5.5" ry="2.5"/><path d="M3.5 7v4c0 1.4 2.5 2.5 5.5 2.5s5.5-1.1 5.5-2.5V7"/><path d="M9.5 16.5c-.2 0-.3 0-.5 0-3 0-5.5-1.1-5.5-2.5v-3"/><ellipse cx="15" cy="14" rx="5.5" ry="2.5"/><path d="M9.5 14v3.5c0 1.4 2.5 2.5 5.5 2.5s5.5-1.1 5.5-2.5V14"/>'
 };
 const ic = (n, c = 'i') => `<svg class="${c}" viewBox="0 0 24 24" aria-hidden="true">${I[n] || ''}</svg>`;
 
@@ -56,9 +57,9 @@ const isoJour = d => { const p = n => String(n).padStart(2, '0'); return `${d.ge
 const aujourdhui = () => isoJour(new Date());
 const S = {
   user: null, email: '', nom: '', role: null, admin: false, saisie: false,
-  fiches: [], depots: [], releves: [], journal: [], frequence: 'mensuel', sql27: true,
+  fiches: [], depots: [], releves: [], journal: [], frequence: 'mensuel', sql27: true, logi: [], sql52: true,
   tab: 'releve', depot: store.get('rs-depot', 1), date: aujourdhui(), form: {}, alx: {}, par: '', commentaire: '', edit: null, apres: null, envoi: false,
-  d: { periode: store.get('rs-d-periode', null), depot: store.get('rs-d-depot', 'tous'), vue: store.get('rs-d-vue', 'produit'), prodRea: store.get('rs-d-rea', 'tous'), board: store.get('rs-d-board', 'livraisons'), mois: null },
+  d: { periode: store.get('rs-d-periode', null), depot: store.get('rs-d-depot', 'tous'), vue: store.get('rs-d-vue', 'produit'), prodRea: store.get('rs-d-rea', 'tous'), board: store.get('rs-d-board', 'livraisons'), mois: null, arrete: null },
   reappro: { volume: 30, seuilPct: 20, sql30: false }, camions: [], sql34: true,
   archDepot: 'tous', archAnnee: 'tout', archDate: null, histFiltre: 'tout'
 };
@@ -415,7 +416,7 @@ async function changerFrequence(k) {
 }
 /* =====================================================================
    TABLEAUX DE BORD (07/12/2026) : une question de décision par tableau, deux publics.
-   Direction : livraisons, dépôts, tendances. Comptabilité : clôture du mois, consommation interne.
+   Direction : livraisons, dépôts, tendances. Comptabilité : clôture du mois, valeur du stock (Logimatique), consommation interne.
    Navigation : barre latérale d'icônes (ordinateur), panneau défilant (mobile).
    ===================================================================== */
 const BOARDS = [
@@ -423,6 +424,7 @@ const BOARDS = [
   { k: 'depots', g: 'direction', i: 'depot', t: 'Dépôts', q: 'Tous les dépôts ont-ils fait leur relevé ?', p: 'Quel dépôt relancer, et quelles cuves sont basses. Touchez un dépôt pour ne voir que ses cuves.' },
   { k: 'tendances', g: 'direction', i: 'chart', t: 'Tendances', q: 'Comment évoluent nos stocks ?', p: 'La tendance sur plusieurs mois pour anticiper les achats, et ce qui a bougé depuis le relevé précédent.' },
   { k: 'cloture', g: 'compta', i: 'ledger', t: 'Clôture', q: 'Quel stock retenir à la clôture du mois ?', p: 'Stock de fin de mois par dépôt et par produit, en litres, comparé au mois précédent. Exportable pour la comptabilité.' },
+  { k: 'valeur', g: 'compta', i: 'coins', t: 'Valeur du stock', q: 'Quelle valeur de stock retenir à la clôture ?', p: 'Stock de Logimatique au prix moyen d\'achat (HT), par dépôt et par produit, rapproché des relevés du même mois : les écarts à justifier avant de retenir la valeur. Exportable.' },
   { k: 'conso', g: 'compta', i: 'euro', t: 'Conso interne', q: 'Combien refacture-t-on en consommation interne ?', p: 'Volume et prix facturés notés sur les fiches, montant refacturé (litres × prix facturé), relevé par relevé. Exportable.' }
 ];
 const GROUPES = [['direction', 'Direction', 'Direction'], ['compta', 'Comptabilité', 'Compta']];
@@ -507,6 +509,7 @@ function renderBoard(k) {
   else if (k === 'depots') { renderFrequence(); renderEtat(); renderRemplissage(); }
   else if (k === 'tendances') renderTendances();
   else if (k === 'cloture') renderCloture();
+  else if (k === 'valeur') renderValeur();
   else if (k === 'conso') renderConso();
 }
 /* Fondu doux : les blocs s'effacent, se mettent à jour, puis reviennent en cascade (aucun changement brutal) */
@@ -746,6 +749,139 @@ function exporterCloture() {
   telecharger(`cloture_stock_${an}-${mm}.csv`, C.csv(rows));
 }
 
+/* ---------- Comptabilité : valeur du stock (export Logimatique, 11/12/2026) ----------
+   Décision : quelle valeur de stock retenir à la clôture, et quels écarts justifier avant (DAF, comptabilité).
+   Source de la valeur : Logimatique (prix moyen d'achat, CMUP). Les relevés donnent les litres comptés. */
+const arretesLogi = () => [...new Set(S.logi.map(x => x.arrete_le))].sort().reverse();
+const nomDepotLogi = d => { const f = S.depots.find(x => String(x.code).toUpperCase() === d); return d === G.DEPOT_P ? 'Achat-revente (P)' : f ? f.court || f.nom : 'Dépôt ' + d; };
+function renderValeur() {
+  const arr = arretesLogi(), sel = $('#dValArr'), imp = $('#dValImp');
+  imp.hidden = !S.admin; imp.disabled = !S.sql52; imp.onclick = ouvrirLogi;
+  sel.closest('label').hidden = !arr.length; $('#dValCsv').hidden = !arr.length;
+  if (!arr.length) {
+    $('#dValTitre').textContent = 'Valeur du stock'; $('#dValSous').textContent = ''; $('#dValEtat').innerHTML = $('#dValKpi').innerHTML = '';
+    $('#dVal').innerHTML = `<div class="empty"><span class="ic">${ic('coins')}</span><h3>${S.sql52 ? 'Aucun stock Logimatique importé' : 'Script SQL 52 à exécuter'}</h3><p>${S.sql52
+      ? `La valeur du stock vient de Logimatique (prix moyen d'achat). ${S.admin ? 'Importez l\'export de stock de chaque dépôt (CSV) avec le bouton ci-dessus.' : 'Un administrateur de l\'outil importe l\'export de stock de chaque dépôt.'}`
+      : 'Le stock Logimatique s\'enregistre après l\'exécution de 52_releve_logimatique.sql dans Supabase.'}</p></div>`;
+    return;
+  }
+  if (!arr.includes(S.d.arrete)) S.d.arrete = arr[0];
+  sel.innerHTML = arr.map(a => `<option value="${a}" ${a === S.d.arrete ? 'selected' : ''}>Arrêté au ${C.dateFr(a)}</option>`).join('');
+  sel.onchange = () => { S.d.arrete = sel.value; const j = ++fonduJob; fondu(['#dVal', '#dValKpi', '#dValEtat', '#dValSous', '#dValTitre'].map(x => $(x)), () => { if (j === fonduJob) renderValeurCorps(); }); };
+  $('#dValCsv').onclick = exporterValeur;
+  renderValeurCorps();
+}
+function donneesValeur() {
+  const a = S.d.arrete, k = C.moisCloture(a);
+  return { a, k, res: G.rapprocher(S.logi.filter(x => x.arrete_le === a).map(x => ({ ...x, m3: +x.m3, prix_m3: x.prix_m3 === null ? null : +x.prix_m3, total_ht: x.total_ht === null ? null : +x.total_ht })),
+    C.cloture(S.fiches, S.releves, k), C.ORDRE_PRODUITS) };
+}
+const libProduitLogi = r => r.seul ? (C.PRODUITS[r.produit] || {}).nom || r.produit : r.libelle;
+function renderValeurCorps() {
+  const { a, k, res } = donneesValeur(), eur = v => C.euros(Math.round(v * 100) / 100) + ' €';
+  $('#dValTitre').textContent = `Valeur du stock · arrêté au ${C.dateFr(a)}`;
+  $('#dValSous').textContent = `Quantités et prix moyen d'achat (HT) de Logimatique, rapprochés des relevés de clôture de ${C.libelleMois(k)} (cuves et camions). Écart = relevé − Logimatique.`;
+  const notes = [];
+  if (res.depotP) notes.push(`<div class="tile note-ro">${ic('alert')}<div><b>Achat-revente (P) : ${C.litresArrondis(res.depotP.litres)} L pour ${eur(res.depotP.valeur)}, au lieu de 0</b><span>Produit acheté et encore en camion avant livraison, ou consommation interne pas encore refacturée : à justifier ligne par ligne avant de retenir la valeur.</span></div></div>`);
+  if (res.identique) notes.push(`<div class="tile note-ro">${ic('alert')}<div><b>Quantités identiques aux relevés : écarts non mesurables</b><span>Cet export a été fait après la saisie de l'inventaire dans Logimatique. La valeur est utilisable ; pour les écarts, il faut le stock avant inventaire ou les écritures d'écart.</span></div></div>`);
+  const neg = res.depots.flatMap(d => d.rows.filter(r => r.litres < 0).map(r => `${nomDepotLogi(d.depot)} · ${r.libelle}`));
+  if (neg.length) notes.push(`<div class="tile note-ro">${ic('alert')}<div><b>Quantité négative dans Logimatique</b><span>${esc(neg.join(', '))} : à corriger dans Logimatique.</span></div></div>`);
+  $('#dValEtat').innerHTML = notes.join('');
+  const nEc = res.depots.filter(d => d.ecart !== null).length;
+  $('#dValKpi').innerHTML = kpi('Valeur du stock HT', eur(res.valeur), `${res.depots.length} dépôt${res.depots.length > 1 ? 's' : ''} importé${res.depots.length > 1 ? 's' : ''}`)
+    + kpi('Stock Logimatique', `${C.litresArrondis(res.litres)} L`, res.litres ? `prix moyen ${C.eurosL(res.valeur / res.litres)} €/L` : '')
+    + kpi('Écart relevé − Logimatique', res.ecart === null ? '—' : `${res.ecart > 0 ? '+' : res.ecart < 0 ? '−' : ''}${C.litresArrondis(Math.abs(res.ecart))} L`,
+      res.ecart === null ? `aucun relevé de ${C.libelleMois(k)}` : `${nEc} dépôt${nEc > 1 ? 's' : ''} rapproché${nEc > 1 ? 's' : ''}`, res.ecart === null ? '' : res.ecart ? 'warn' : 'ok');
+  const ligne = r => `<tr class="${r.litres < 0 ? 'neg' : ''}"><td>${r.seul ? '' : `<span class="code-l">${esc(r.produit)}</span>`}${esc(libProduitLogi(r))}${r.seul ? '<span class="s">relevé seulement, sans code Logimatique</span>' : !r.connu && r.designation && r.designation !== r.libelle ? `<span class="s">${esc(r.designation)}</span>` : ''}</td>
+    <td class="r num">${r.litres === null ? '<span class="s">—</span>' : C.litresArrondis(r.litres)}</td><td class="r num">${r.releve === null ? '<span class="s">—</span>' : C.litresArrondis(r.releve)}</td>
+    <td class="r num">${r.ecart === null ? '<span class="s">—</span>' : deltaHTML(r.ecart)}</td><td class="r num">${r.prixL === null ? '' : C.eurosL(r.prixL) + ' €/L'}</td>
+    <td class="r num">${r.valeur === null ? '<span class="s">—</span>' : '<b>' + C.euros(r.valeur) + ' €</b>'}</td></tr>`;
+  $('#dVal').innerHTML = `<table class="g t-val"><thead><tr><th>Produit</th><th class="r">Logimatique</th><th class="r">Relevé</th><th class="r">Écart</th><th class="r">Prix moyen</th><th class="r">Valeur HT</th></tr></thead>
+    ${res.depots.map(d => `<tbody><tr class="sec"><td colspan="5">${esc(d.depot)} · ${esc(nomDepotLogi(d.depot))}${d.depot !== G.DEPOT_P ? (d.releve ? ` · relevé du ${C.dateFr(d.releve.date_stock)}` : ` · aucun relevé de ${esc(C.libelleMois(k))}`) : ''}</td><td class="r num">${eur(d.valeur)}</td></tr>${d.rows.map(ligne).join('')}</tbody>`).join('')}
+    <tfoot><tr><td><b>Total</b></td><td class="r num"><b>${C.litresArrondis(res.litres)}</b></td><td></td><td class="r num">${res.ecart === null ? '' : deltaHTML(res.ecart)}</td><td class="r num">${res.litres ? C.eurosL(res.valeur / res.litres) + ' €/L' : ''}</td><td class="r num"><b>${eur(res.valeur)}</b></td></tr></tfoot></table>`;
+}
+function exporterValeur() {
+  const { a, k, res } = donneesValeur();
+  const rows = [[`Valeur du stock · arrêté Logimatique au ${C.dateFr(a)} · relevés de clôture de ${C.libelleMois(k)}`], [],
+    ['N° dépôt', 'Dépôt', 'Code produit', 'Produit', 'Logimatique (L)', 'Relevé (L)', 'Écart relevé − Logimatique (L)', 'Prix moyen HT (€/L)', 'Valeur HT (€)'],
+    ...res.depots.flatMap(d => d.rows.map(r => [d.depot, nomDepotLogi(d.depot), r.seul ? '' : r.produit, libProduitLogi(r), r.litres, r.releve, r.ecart, r.prixL === null ? null : Math.round(r.prixL * 1000) / 1000, r.valeur])),
+    ['', 'Total', '', '', res.litres, null, res.ecart, res.litres ? Math.round(res.valeur / res.litres * 1000) / 1000 : null, res.valeur]];
+  telecharger(`valeur_stock_${a}.csv`, C.csv(rows));
+}
+/* Import (administrateurs) : un ou plusieurs exports CSV, un par dépôt ; l'arrêté remplace les lignes des mêmes dépôts. */
+const LOGI = { fichiers: [], lignes: [], erreurs: [], date: null, envoi: false };
+function ouvrirLogi() {
+  if (!S.admin || !S.sql52) return;
+  Object.assign(LOGI, { fichiers: [], lignes: [], erreurs: [], date: null, envoi: false });
+  renderLogi(); ouvrir($('#logiOverlay'));
+}
+function renderLogi() {
+  $('#logiCorps').innerHTML = `
+    <div class="fields imp-top">
+      <label class="field">Arrêté au<input class="in" type="date" id="logiDate" value="${esc(LOGI.date || '')}" max="${aujourdhui()}"><span class="hint">Proposé : la date la plus récente des fichiers. La colonne Date de Logimatique est celle du dernier mouvement.</span></label>
+      <label class="drop tile" id="logiDrop" tabindex="0">
+        <input type="file" id="logiFichier" accept=".csv,.txt" multiple hidden>
+        <span class="ico">${ic('upload')}</span>
+        <span><b>${LOGI.fichiers.length ? esc(LOGI.fichiers.map(f => f.name).join(', ')) : 'Déposez les exports de stock Logimatique ici'}</b><span class="s">${LOGI.fichiers.length ? 'Cliquez pour en ajouter d\'autres' : 'ou cliquez pour les choisir · CSV, un fichier par dépôt, plusieurs à la fois'}</span></span>
+      </label>
+    </div>
+    <div id="logiApercu"></div>`;
+  $('#logiDate').onchange = e => { LOGI.date = e.target.value || null; fondu([$('#logiApercu')], apercuLogi); };
+  const inp = $('#logiFichier'), drop = $('#logiDrop');
+  inp.onchange = () => { if (inp.files.length) prendreLogi([...inp.files]); };
+  drop.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); inp.click(); } };
+  ['dragenter', 'dragover'].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.add('over'); }));
+  ['dragleave', 'drop'].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.remove('over'); }));
+  drop.addEventListener('drop', e => { const f = e.dataTransfer && [...e.dataTransfer.files]; if (f && f.length) prendreLogi(f); });
+  apercuLogi();
+}
+async function prendreLogi(files) {
+  const map = new Map(LOGI.lignes.map(l => [l.depot + '|' + l.produit, l]));
+  for (const f of files) {
+    if (f.size > 2e6) { LOGI.erreurs.push(`${f.name} : fichier trop volumineux (2 Mo au plus).`); continue; }
+    try {
+      const lu = G.lireExport(A.lireCSV(decoderTexte(await f.arrayBuffer())));
+      lu.erreurs.forEach(m => LOGI.erreurs.push(`${f.name} : ${m}`));
+      lu.lignes.forEach(l => map.set(l.depot + '|' + l.produit, l));   // même dépôt et produit : le dernier fichier l'emporte
+      if (lu.arrete && (!LOGI.date || lu.arrete > LOGI.date)) LOGI.date = lu.arrete;
+      LOGI.fichiers.push(f);
+    } catch (e) { LOGI.erreurs.push(`${f.name} : fichier illisible, est-ce bien un export de stock Logimatique (CSV) ?`); }
+  }
+  LOGI.lignes = [...map.values()];
+  const d = $('#logiDate'); if (d && LOGI.date) d.value = LOGI.date;
+  const drop = $('#logiDrop'); drop.querySelector('b').textContent = LOGI.fichiers.map(f => f.name).join(', ') || 'Déposez les exports de stock Logimatique ici';
+  drop.querySelector('.s').textContent = 'Cliquez pour en ajouter d\'autres';
+  fondu([$('#logiApercu')], apercuLogi);
+}
+function apercuLogi() {
+  const box = $('#logiApercu'); if (!box) return;
+  const err = LOGI.erreurs.length ? `<div class="tile imp-err">${ic('alert')}<div>${LOGI.erreurs.map(m => `<span>${esc(m)}</span>`).join('')}</div></div>` : '';
+  if (!LOGI.lignes.length) { box.innerHTML = err; majBoutonLogi(); return; }
+  const res = G.rapprocher(LOGI.lignes, null), deja = new Set(S.logi.filter(x => x.arrete_le === LOGI.date).map(x => x.depot));
+  box.innerHTML = `<div class="imp-resume"><b>${LOGI.lignes.length} ligne${LOGI.lignes.length > 1 ? 's' : ''}</b> lue${LOGI.lignes.length > 1 ? 's' : ''} pour <b>${res.depots.length}</b> dépôt${res.depots.length > 1 ? 's' : ''} · valeur HT <b>${C.euros(res.valeur)} €</b>
+      <span class="s">Rien n'est modifié dans les relevés. Un dépôt déjà importé pour cet arrêté est remplacé.</span></div>${err}
+    <div class="imp-deps">${res.depots.map(d => `<div class="tile imp-dep"><div class="imp-h"><span class="num-d">${esc(d.depot)}</span><b>${esc(nomDepotLogi(d.depot))}</b>${deja.has(d.depot) ? '<span class="chip warn">Remplace l\'import existant</span>' : `<span class="chip">${d.rows.length} produit${d.rows.length > 1 ? 's' : ''}</span>`}</div>
+      <table class="g imp-t"><thead><tr><th>Produit</th><th class="r">Litres</th><th class="r">Valeur HT</th></tr></thead><tbody>${d.rows.map(r => `<tr class="${r.litres < 0 ? 'neg' : ''}"><td><span class="code-l">${esc(r.produit)}</span>${esc(r.libelle)}</td><td class="r num">${C.litresArrondis(r.litres)}</td><td class="r num">${r.valeur === null ? '—' : C.euros(r.valeur) + ' €'}</td></tr>`).join('')}</tbody></table></div>`).join('')}</div>`;
+  majBoutonLogi();
+}
+function majBoutonLogi() {
+  const b = $('#logiOk'); if (!b) return; const n = new Set(LOGI.lignes.map(l => l.depot)).size;
+  b.disabled = !n || !LOGI.date || LOGI.envoi; b.lastChild.textContent = LOGI.envoi ? 'Import en cours…' : n ? `Importer ${n} dépôt${n > 1 ? 's' : ''}` : 'Importer';
+}
+async function importerLogi() {
+  if (!LOGI.lignes.length || !LOGI.date || LOGI.envoi) return;
+  LOGI.envoi = true; majBoutonLogi();
+  const { data, error } = await sb.rpc('rs_logimatique_importer', { p_arrete: LOGI.date, p_lignes: LOGI.lignes });
+  LOGI.envoi = false; majBoutonLogi();
+  if (error) { toast(/Could not find the function|schema cache/i.test(error.message || '') ? 'Exécutez d\'abord 52_releve_logimatique.sql dans Supabase' : msgErreur(error, 'Import non enregistré'), 'alert'); return; }
+  await rechargerLogi(); S.d.arrete = LOGI.date;
+  fermer($('#logiOverlay'));
+  if (S.d.board === 'valeur') fondu([$('#v-donnees .board[data-board="valeur"]')], renderValeur); else allerBoard('valeur');
+  chargerJournal(); toast(`Stock Logimatique au ${C.dateFr(LOGI.date)} importé · ${data} ligne${data > 1 ? 's' : ''}`);
+}
+async function rechargerLogi() { const r = await sb.from('rs_logimatique').select('*'); S.sql52 = !r.error; S.logi = r.error ? [] : r.data || []; }
+$('#logiOk').onclick = importerLogi;
+
 /* ---------- Comptabilité : consommation interne valorisée ---------- */
 function renderConso() {
   seg($('#dConsoPer'), PERIODES.map(p => [p[0], p[1]]), S.d.periode, k => { S.d.periode = k; store.set('rs-d-periode', k); renderDonneesCorps(true); });
@@ -931,6 +1067,8 @@ function decrireJournal(e) {
     case 'camion_ajoute': return { i: 'truck', c: '', t: `Immatriculation ajoutée · ${d.immat}`, p: 'Proposée dans la liste des camions', l: [] };
     case 'camion_modifie': return { i: 'truck', c: '', t: `Immatriculation modifiée · ${d.immat}`, p: `Avant : ${d.avant}`, l: [] };
     case 'camion_supprime': return { i: 'trash', c: 'err', t: `Immatriculation retirée · ${d.immat}`, p: 'Les relevés déjà enregistrés la conservent', l: [] };
+    case 'logimatique_importe': return { i: 'coins', c: '', t: `Stock Logimatique importé · arrêté au ${C.dateFr(d.arrete_le)}`, p: `${d.lignes} ligne${d.lignes > 1 ? 's' : ''} · dépôt${(d.depots || []).length > 1 ? 's' : ''} ${(d.depots || []).join(', ')}`, l: [] };
+    case 'logimatique_supprime': return { i: 'trash', c: 'err', t: `Stock Logimatique supprimé · arrêté au ${C.dateFr(d.arrete_le)}`, p: `${d.lignes} ligne${d.lignes > 1 ? 's' : ''}`, l: [] };
     case 'frequence_modifiee': return { i: 'clock', c: '', t: `Rythme de relevé · ${(FREQUENCES[d.apres] || {}).libelle || d.apres}`, p: d.avant ? `Avant : ${((FREQUENCES[d.avant] || {}).libelle || d.avant).toLowerCase()}` : '', l: [] };
     case 'acces_ajoute': return { i: 'key', c: 'acces', t: `Accès ajouté · ${d.email || ''}`, p: `Rôle : ${ROLE_L[d.role] || d.role}${d.expire_le ? ` jusqu'au ${dateHeure(d.expire_le).j}` : ''}`, l: [] };
     case 'acces_modifie': return { i: 'key', c: 'acces', t: `Accès modifié · ${d.email || ''}`, p: `${ROLE_L[d.role_avant] || d.role_avant || ''} → ${ROLE_L[d.role] || d.role}${d.expire_le ? ` jusqu'au ${dateHeure(d.expire_le).j}` : ''}`, l: [] };
@@ -1650,7 +1788,8 @@ async function chargerTout() {
     sb.from('rs_releves').select('*').order('date_stock', { ascending: false }).limit(5000),
     sb.from('rs_journal').select('*').order('le', { ascending: false }).limit(500),
     sb.from('rs_parametres').select('cle,valeur'),
-    sb.from('rs_camions').select('immat').order('immat')
+    sb.from('rs_camions').select('immat').order('immat'),
+    rechargerLogi()
   ]);
   if (f.error || r.error) throw f.error || r.error;
   majCamions(cam);
