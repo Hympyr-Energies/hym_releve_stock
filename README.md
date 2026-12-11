@@ -47,6 +47,7 @@ Données › Valeur du stock › « Importer Logimatique » (administrateurs, ap
 - Réimporter un dépôt pour le même arrêté remplace ses lignes (corrections comprises). Chaque import est tracé dans l'historique.
 - Correction dans l'outil (administrateurs, SQL 54b) : le crayon d'une ligne modifie la quantité (m³) et le prix moyen (€/m³), ou retire la ligne ; « Ajouter une ligne » en crée une (transfert entre dépôts, produit manquant). Valeur = m³ × prix, recalculée en base. La valeur importée d'origine reste affichée (« modifiée ») et chaque correction est tracée.
 - Dépôt P (achat-revente) : son « relevé » est la somme des camions cochés « Dépôt P » dans les relevés du mois, tous dépôts confondus. Le reste (conso interne 2C, 2CS…) est signalé à justifier.
+- Affichage dans les unités de Logimatique, sans arrondi : quantités en m³ à 3 décimales (0,001 m³ reste 0,001), prix moyen en €/m³ à 3 décimales ; les relevés sont convertis en m³ pour la comparaison.
 - Un export fait après la saisie de l'inventaire donne des quantités identiques aux relevés : la valeur est juste, les écarts ne sont pas mesurables (l'outil le signale).
 - Lecture et rapprochement : js/logimatique.js, testés dans tests/logimatique.test.mjs (quantités fictives : le dépôt est public, aucun export réel n'y est versé).
 

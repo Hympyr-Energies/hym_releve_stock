@@ -112,15 +112,15 @@
       // Dépôt P : relevé = camions cochés « achat-revente (P) » dans les relevés du mois, tous dépôts confondus
       const tot = d === DEPOT_P ? totalP(cloture) : cl && cl.releve ? cl.totaux : null, couverts = new Set();
       const rows = ls.slice().sort((a, b) => rangLogi(a.produit) - rangLogi(b.produit) || a.produit.localeCompare(b.produit)).map(l => {
-        const map = PRODUITS_LOGI[l.produit], litres = Math.round(l.m3 * 1000);
+        const map = PRODUITS_LOGI[l.produit], litres = Math.round(l.m3 * 1e6) / 1000;   // m³ -> litres sans arrondi (0,001 m³ = 1 L)
         let releve = null;
         if (map && tot) { releve = map.produits.reduce((s, p) => s + (tot[p] || 0), 0); map.produits.forEach(p => couverts.add(p)); }
         return { produit: l.produit, libelle: map ? map.libelle : (l.designation || l.produit), designation: l.designation, connu: !!map,
-          litres, releve, ecart: releve === null ? null : Math.round(releve - litres), prixL: l.prix_m3 === null ? null : l.prix_m3 / 1000, valeur: l.total_ht, mouvement_le: l.mouvement_le,
+          litres, releve, ecart: releve === null ? null : Math.round((releve - litres) * 1000) / 1000, prixL: l.prix_m3 === null ? null : l.prix_m3 / 1000, valeur: l.total_ht, mouvement_le: l.mouvement_le,
           m3: l.m3, prix_m3: l.prix_m3, modifie: !!l.modifie_le, ajoute: l.origine === 'saisie', m3_import: l.m3_import ?? null, prix_import: l.prix_import ?? null };
       });
       if (tot) (ordreProduits || Object.keys(tot)).filter(p => tot[p] && !couverts.has(p)).forEach(p => rows.push({ produit: p, libelle: p, connu: false, seul: true,
-        litres: null, releve: Math.round(tot[p]), ecart: null, prixL: null, valeur: null }));
+        litres: null, releve: tot[p], ecart: null, prixL: null, valeur: null }));
       const somme = k => rows.reduce((s, r) => s + (r[k] || 0), 0);
       return { depot: d, fiche: cl ? cl.fiche : null, releve: cl ? cl.releve : null, rows,
         litres: somme('litres'), valeur: Math.round(somme('valeur') * 100) / 100,

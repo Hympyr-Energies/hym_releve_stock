@@ -764,6 +764,11 @@ function exporterCloture() {
 /* ---------- Comptabilité : valeur du stock (export Logimatique, 11/12/2026) ----------
    Décision : quelle valeur de stock retenir à la clôture, et quels écarts justifier avant (DAF, comptabilité).
    Source de la valeur : Logimatique (prix moyen d'achat, CMUP). Les relevés donnent les litres comptés. */
+/* Unités de Logimatique, sans arrondi (demande de Quentin, 11/12/2026) : quantités en m³ à 3 décimales (0,001 m³ reste 0,001),
+   prix moyen en €/m³ à 3 décimales. Les relevés (en litres) sont convertis en m³ pour la comparaison. */
+const F3 = new Intl.NumberFormat('fr-FR', { minimumFractionDigits: 3, maximumFractionDigits: 3 });
+const M3 = l => F3.format(l / 1000), PM3 = v => F3.format(v) + ' €/m³';
+const dM3 = l => l === null ? '<span class="s">—</span>' : `<span class="delta ${l > 0 ? 'up' : l < 0 ? 'down' : 'eq'}">${l > 0 ? '+' : l < 0 ? '−' : ''}${M3(Math.abs(l))} m³</span>`;
 const arretesLogi = () => [...new Set(S.logi.map(x => x.arrete_le))].sort().reverse();
 const nomDepotLogi = d => { const f = S.depots.find(x => String(x.code).toUpperCase() === d); return d === G.DEPOT_P ? 'Achat-revente (P)' : f ? f.court || f.nom : 'Dépôt ' + d; };
 function renderValeur() {
@@ -799,9 +804,9 @@ function renderValeurCorps() {
   if (res.depotP) {
     // P devrait être à 0, sauf camions achat-revente (cochés dans les relevés) et consommation interne pas encore refacturée
     const P = res.depotP, cam = P.rows.reduce((s, r) => s + (r.connu ? r.releve || 0 : 0), 0), reste = P.litres - cam;
-    const autres = P.rows.filter(r => !r.connu && !r.seul && r.litres).map(r => `${r.produit} ${C.litresArrondis(r.litres)} L`);
-    notes.push(`<div class="tile ${reste ? 'note-ro' : 'note-ok'}">${ic(reste ? 'alert' : 'check')}<div><b>Achat-revente (P) : ${C.litresArrondis(P.litres)} L pour ${eur(P.valeur)}${cam ? `, dont ${C.litresArrondis(cam)} L en camions achat-revente` : ''}</b><span>${reste
-      ? `Reste ${C.litresArrondis(reste)} L à justifier${autres.length ? ` (${esc(autres.join(', '))} : consommation interne pas encore refacturée ?)` : ''}. Un camion chargé en achat-revente se coche « Dépôt P » dans la partie Camions du relevé.`
+    const autres = P.rows.filter(r => !r.connu && !r.seul && r.litres).map(r => `${r.produit} ${M3(r.litres)} m³`);
+    notes.push(`<div class="tile ${reste ? 'note-ro' : 'note-ok'}">${ic(reste ? 'alert' : 'check')}<div><b>Achat-revente (P) : ${M3(P.litres)} m³ pour ${eur(P.valeur)}${cam ? `, dont ${M3(cam)} m³ en camions achat-revente` : ''}</b><span>${reste
+      ? `Reste ${M3(reste)} m³ à justifier${autres.length ? ` (${esc(autres.join(', '))} : consommation interne pas encore refacturée ?)` : ''}. Un camion chargé en achat-revente se coche « Dépôt P » dans la partie Camions du relevé.`
       : 'Tout le stock P est expliqué par les camions cochés « Dépôt P » dans les relevés.'}</span></div></div>`);
   }
   const ids = res.depotsIdentiques, tous = res.identique;
@@ -811,26 +816,26 @@ function renderValeurCorps() {
   $('#dValEtat').innerHTML = notes.join('');
   const nEc = res.depots.filter(d => d.ecart !== null).length;
   $('#dValKpi').innerHTML = kpi('Valeur du stock HT', eur(res.valeur), `${res.depots.length} dépôt${res.depots.length > 1 ? 's' : ''} importé${res.depots.length > 1 ? 's' : ''}`)
-    + kpi('Stock Logimatique', `${C.litresArrondis(res.litres)} L`, res.litres ? `prix moyen ${C.eurosL(res.valeur / res.litres)} €/L` : '')
-    + kpi('Écart relevé − Logimatique', res.ecart === null ? '—' : `${res.ecart > 0 ? '+' : res.ecart < 0 ? '−' : ''}${C.litresArrondis(Math.abs(res.ecart))} L`,
+    + kpi('Stock Logimatique', `${M3(res.litres)} m³`, res.litres ? `prix moyen ${PM3(res.valeur / res.litres * 1000)}` : '')
+    + kpi('Écart relevé − Logimatique', res.ecart === null ? '—' : `${res.ecart > 0 ? '+' : res.ecart < 0 ? '−' : ''}${M3(Math.abs(res.ecart))} m³`,
       res.ecart === null ? `aucun relevé de ${C.libelleMois(k)}` : `${nEc} dépôt${nEc > 1 ? 's' : ''} rapproché${nEc > 1 ? 's' : ''}`, res.ecart === null ? '' : res.ecart ? 'warn' : 'ok');
   const ed = S.admin && S.sql52, marque = r => r.ajoute ? '<span class="chip mod" title="Ligne ajoutée dans l\'outil">ajoutée</span>'
-    : r.modifie ? `<span class="chip mod" title="${esc(`Import Logimatique : ${C.m3(r.m3_import * 1000)} m³ à ${C.euros(+r.prix_import)} €/m³`)}">modifiée</span>` : '';
+    : r.modifie ? `<span class="chip mod" title="${esc(`Import Logimatique : ${M3(r.m3_import * 1000)} m³ à ${PM3(+r.prix_import)}`)}">modifiée</span>` : '';
   const crayon = (r, d) => ed && !r.seul ? `<button type="button" class="icon-btn sm mag vl-ed" data-vl="${esc(d.depot)}|${esc(r.produit)}" aria-label="Modifier ${esc(r.produit)} · ${esc(nomDepotLogi(d.depot))}" title="Modifier ou retirer la ligne">${ic('edit')}</button>` : '';
   const ligne = (r, d) => `<tr class="${r.litres < 0 ? 'neg' : ''}"><td><span class="vl-p">${crayon(r, d)}<span>${r.seul ? '' : `<span class="code-l">${esc(r.produit)}</span>`}${esc(libProduitLogi(r))}${marque(r)}${r.seul ? '<span class="s">relevé seulement, sans code Logimatique</span>' : !r.connu && r.designation && r.designation !== r.libelle ? `<span class="s">${esc(r.designation)}</span>` : ''}</span></span></td>
-    <td class="r num">${r.litres === null ? '<span class="s">—</span>' : C.litresArrondis(r.litres)}</td><td class="r num">${r.releve === null ? '<span class="s">—</span>' : C.litresArrondis(r.releve)}</td>
-    <td class="r num">${r.ecart === null ? '<span class="s">—</span>' : deltaHTML(r.ecart)}</td><td class="r num">${r.prixL === null ? '' : C.eurosL(r.prixL) + ' €/L'}</td>
+    <td class="r num">${r.litres === null ? '<span class="s">—</span>' : M3(r.litres)}</td><td class="r num">${r.releve === null ? '<span class="s">—</span>' : M3(r.releve)}</td>
+    <td class="r num">${dM3(r.ecart)}</td><td class="r num">${r.prix_m3 === null || r.prix_m3 === undefined ? '' : PM3(r.prix_m3)}</td>
     <td class="r num">${r.valeur === null ? '<span class="s">—</span>' : '<b>' + C.euros(r.valeur) + ' €</b>'}</td></tr>`;
-  $('#dVal').innerHTML = `<table class="g t-val"><thead><tr><th>Produit</th><th class="r">Logimatique</th><th class="r">Relevé</th><th class="r">Écart</th><th class="r">Prix moyen</th><th class="r">Valeur HT</th></tr></thead>
+  $('#dVal').innerHTML = `<table class="g t-val"><thead><tr><th>Produit</th><th class="r">Logimatique (m³)</th><th class="r">Relevé (m³)</th><th class="r">Écart (m³)</th><th class="r">Prix moyen</th><th class="r">Valeur HT</th></tr></thead>
     ${res.depots.map(d => `<tbody><tr class="sec"><td colspan="5">${esc(d.depot)} · ${esc(nomDepotLogi(d.depot))}${d.depot !== G.DEPOT_P ? (d.releve ? ` · relevé du ${C.dateFr(d.releve.date_stock)}` : ` · aucun relevé de ${esc(C.libelleMois(k))}`) : ''}</td><td class="r num">${eur(d.valeur)}</td></tr>${d.rows.map(r => ligne(r, d)).join('')}</tbody>`).join('')}
-    <tfoot><tr><td><b>Total</b></td><td class="r num"><b>${C.litresArrondis(res.litres)}</b></td><td></td><td class="r num">${res.ecart === null ? '' : deltaHTML(res.ecart)}</td><td class="r num">${res.litres ? C.eurosL(res.valeur / res.litres) + ' €/L' : ''}</td><td class="r num"><b>${eur(res.valeur)}</b></td></tr></tfoot></table>`;
+    <tfoot><tr><td><b>Total</b></td><td class="r num"><b>${M3(res.litres)}</b></td><td></td><td class="r num">${res.ecart === null ? '' : dM3(res.ecart)}</td><td class="r num">${res.litres ? PM3(res.valeur / res.litres * 1000) : ''}</td><td class="r num"><b>${eur(res.valeur)}</b></td></tr></tfoot></table>`;
 }
 function exporterValeur() {
-  const { a, k, res } = donneesValeur();
+  const { a, k, res } = donneesValeur(), m3 = l => l === null || l === undefined ? null : Math.round(l) / 1000;
   const rows = [[`Valeur du stock · arrêté Logimatique au ${C.dateFr(a)} · relevés de clôture de ${C.libelleMois(k)}`], [],
-    ['N° dépôt', 'Dépôt', 'Code produit', 'Produit', 'Logimatique (L)', 'Relevé (L)', 'Écart relevé − Logimatique (L)', 'Prix moyen HT (€/L)', 'Valeur HT (€)'],
-    ...res.depots.flatMap(d => d.rows.map(r => [d.depot, nomDepotLogi(d.depot), r.seul ? '' : r.produit, libProduitLogi(r), r.litres, r.releve, r.ecart, r.prixL === null ? null : Math.round(r.prixL * 1000) / 1000, r.valeur])),
-    ['', 'Total', '', '', res.litres, null, res.ecart, res.litres ? Math.round(res.valeur / res.litres * 1000) / 1000 : null, res.valeur]];
+    ['N° dépôt', 'Dépôt', 'Code produit', 'Produit', 'Logimatique (m³)', 'Relevé (m³)', 'Écart relevé − Logimatique (m³)', 'Prix moyen HT (€/m³)', 'Valeur HT (€)'],
+    ...res.depots.flatMap(d => d.rows.map(r => [d.depot, nomDepotLogi(d.depot), r.seul ? '' : r.produit, libProduitLogi(r), m3(r.litres), m3(r.releve), m3(r.ecart), r.prix_m3 ?? null, r.valeur])),
+    ['', 'Total', '', '', m3(res.litres), null, m3(res.ecart), res.litres ? Math.round(res.valeur / res.litres * 1e6) / 1000 : null, res.valeur]];
   telecharger(`valeur_stock_${a}.csv`, C.csv(rows));
 }
 /* Import (administrateurs) : un ou plusieurs exports CSV, un par dépôt ; l'arrêté remplace les lignes des mêmes dépôts. */
@@ -886,7 +891,7 @@ function apercuLogi() {
   box.innerHTML = `<div class="imp-resume"><b>${LOGI.lignes.length} ligne${LOGI.lignes.length > 1 ? 's' : ''}</b> lue${LOGI.lignes.length > 1 ? 's' : ''} pour <b>${res.depots.length}</b> dépôt${res.depots.length > 1 ? 's' : ''} · valeur HT <b>${C.euros(res.valeur)} €</b>
       <span class="s">Rien n'est modifié dans les relevés. Un dépôt déjà importé pour cet arrêté est remplacé.</span></div>${err}
     <div class="imp-deps">${res.depots.map(d => `<div class="tile imp-dep"><div class="imp-h"><span class="num-d">${esc(d.depot)}</span><b>${esc(nomDepotLogi(d.depot))}</b>${deja.has(d.depot) ? '<span class="chip warn">Remplace l\'import existant</span>' : `<span class="chip">${d.rows.length} produit${d.rows.length > 1 ? 's' : ''}</span>`}</div>
-      <table class="g imp-t"><thead><tr><th>Produit</th><th class="r">Litres</th><th class="r">Valeur HT</th></tr></thead><tbody>${d.rows.map(r => `<tr class="${r.litres < 0 ? 'neg' : ''}"><td><span class="code-l">${esc(r.produit)}</span>${esc(r.libelle)}</td><td class="r num">${C.litresArrondis(r.litres)}</td><td class="r num">${r.valeur === null ? '—' : C.euros(r.valeur) + ' €'}</td></tr>`).join('')}</tbody></table></div>`).join('')}</div>`;
+      <table class="g imp-t"><thead><tr><th>Produit</th><th class="r">Quantité (m³)</th><th class="r">Valeur HT</th></tr></thead><tbody>${d.rows.map(r => `<tr class="${r.litres < 0 ? 'neg' : ''}"><td><span class="code-l">${esc(r.produit)}</span>${esc(r.libelle)}</td><td class="r num">${M3(r.litres)}</td><td class="r num">${r.valeur === null ? '—' : C.euros(r.valeur) + ' €'}</td></tr>`).join('')}</tbody></table></div>`).join('')}</div>`;
   majBoutonLogi();
 }
 function majBoutonLogi() {
@@ -919,7 +924,7 @@ function ouvrirLigneLogi(cle) {
   $('#vlDepot').value = d || ''; $('#vlProduit').value = p || ''; $('#vlDes').value = x ? x.designation || '' : '';
   $('#vlM3').value = x ? num(x.m3) : ''; $('#vlPrix').value = x ? num(x.prix_m3) : '';
   $('#vlDepot').disabled = $('#vlProduit').disabled = !!x;
-  $('#vlOrig').innerHTML = x && x.m3_import !== null && x.m3_import !== undefined ? `${ic('clock')}<span>Import Logimatique : <b>${C.m3(x.m3_import * 1000)} m³</b> à <b>${C.euros(+x.prix_import)} €/m³</b></span>` : '';
+  $('#vlOrig').innerHTML = x && x.m3_import !== null && x.m3_import !== undefined ? `${ic('clock')}<span>Import Logimatique : <b>${M3(x.m3_import * 1000)} m³</b> à <b>${PM3(+x.prix_import)}</b></span>` : '';
   $('#vlOrig').hidden = !$('#vlOrig').innerHTML;
   $('#vlSuppr').hidden = !x; $('#vlSuppr').dataset.confirme = ''; $('#vlSuppr').lastChild.textContent = 'Retirer la ligne';
   $('#vlErr').textContent = ''; majValeurLogi();
@@ -931,7 +936,7 @@ function lireVL() {
 }
 function majValeurLogi() {
   const v = lireVL(), ok = v.m3 !== null && v.prix !== null;
-  $('#vlVal').innerHTML = ok ? `<span>${C.litresArrondis(v.m3 * 1000)} L × ${C.eurosL(v.prix / 1000)} €/L</span><b>${C.euros(Math.round(v.m3 * v.prix * 100) / 100)} € HT</b>` : '<span>Valeur calculée</span><b>—</b>';
+  $('#vlVal').innerHTML = ok ? `<span>${M3(v.m3 * 1000)} m³ × ${PM3(v.prix)}</span><b>${C.euros(Math.round(v.m3 * v.prix * 100) / 100)} € HT</b>` : '<span>Valeur calculée</span><b>—</b>';
 }
 ['#vlM3', '#vlPrix'].forEach(s => $(s).addEventListener('input', majValeurLogi));
 $('#vlForm').onsubmit = async e => {
