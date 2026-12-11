@@ -7,7 +7,7 @@ Adresse : https://hympyr-energies.github.io/hym_releve_stock/ · accès par le p
 
 | Onglet | Contenu |
 | --- | --- |
-| Relevé | Choix du dépôt et de la date, puis une ligne par cuve, comme sur la fiche papier : stock restant en litres, contrôle en direct de la capacité, taux de remplissage, écart avec le relevé précédent, jauge (Saint-Paul), prix moyen des consommations internes, camions (immatriculation choisie dans une liste déroulante avec recherche, ou personnalisée, et litres fioul, fioul 4S, gasoil, GO XTL, GNR, GNR XTL, AdBlue), observation. Brouillon conservé sur l'appareil tant que le relevé n'est pas enregistré. Après enregistrement : fiche PDF remplie. Fiche vierge PDF imprimable à tout moment. |
+| Relevé | Choix du dépôt et de la date, puis une ligne par cuve, comme sur la fiche papier : stock restant en litres, contrôle en direct de la capacité, taux de remplissage, écart avec le relevé précédent, jauge (Saint-Paul), prix facturé des consommations internes, camions (immatriculation choisie dans une liste déroulante avec recherche, ou personnalisée, et litres fioul, fioul 4S, gasoil, GO XTL, GNR, GNR XTL, AdBlue), observation. Brouillon conservé sur l'appareil tant que le relevé n'est pas enregistré. Après enregistrement : fiche PDF remplie. Fiche vierge PDF imprimable à tout moment. |
 | Données | Tableaux de bord pour la direction et la comptabilité, choisis dans une barre latérale d'icônes (titre au survol ; sur mobile, bouton « Changer » qui ouvre un menu en bas d'écran). Un tableau de bord = une question. Voir ci-dessous. |
 | Archives | Stock de chaque dépôt à une date donnée (dernier relevé fait ce jour-là ou avant). Tous les relevés, par mois, filtrables par dépôt et par année, avec consultation, PDF à l'identique, modification et suppression (administrateurs). Fiches vierges de tous les dépôts en un PDF. |
 | Dépôts | Les dépôts et leurs lignes, avec le n° de cuve ALX de chaque ligne (ou « manuel »). Un administrateur ajoute un dépôt (avec ses premières lignes), modifie son nom et sa colonne jauge, le supprime s'il n'a aucun relevé ou le désactive sinon (réactivable). |
@@ -23,7 +23,7 @@ Consigne de Quentin (05/12/2026) : chaque bloc répond à une décision. Le tabl
 | Direction | Dépôts | Tous les dépôts ont-ils fait leur relevé ? | Direction, début de mois : fraîcheur, remplissage, stock par produit |
 | Direction | Tendances | Comment évoluent nos stocks ? | Direction, achats : courbe sur 3 mois à tout l'historique, écarts d'un relevé à l'autre |
 | Comptabilité | Clôture | Quel stock retenir à la clôture du mois ? | Comptabilité, clôture mensuelle : stock par dépôt et par produit (cuves et camions), variation sur le mois précédent, alerte si un dépôt n'a pas de relevé, export CSV pour Excel |
-| Comptabilité | Conso interne | Combien coûte la consommation interne ? | Comptabilité : litres × prix moyen au litre des lignes « consommation interne et divers », par période et par dépôt, export CSV |
+| Comptabilité | Conso interne | Combien refacture-t-on en consommation interne ? | Comptabilité : volume facturé × prix facturé au litre des lignes « consommation interne et divers », par période et par dépôt, export CSV |
 
 - Un relevé fait du 26 au 5 du mois suivant compte pour la clôture du mois (le plus récent s'il y en a plusieurs).
 - Les réglages du camion complet et du seuil bas (SQL 30) ne sont plus modifiables dans l'outil (consigne du 07/12/2026) : les valeurs en base restent appliquées (30 m³ et 20 % par défaut). Le seuil propre à une cuve se règle toujours dans l'onglet Dépôts.
@@ -42,7 +42,7 @@ Bouton « Importer l'export ALX » de l'onglet Relevé (rôles saisie et admin).
 - Un seul relevé par dépôt et par date. Pas de date dans le futur.
 - Rythme de relevé réglable par un administrateur (onglet Données, État des dépôts) : **mensuel** (par défaut, fin de mois) ou **hebdomadaire**. Il est enregistré dans `rs_parametres` (SQL 22) et tracé dans l'historique. Il fixe la pastille de fraîcheur (mensuel : un relevé du 26 au 5 du mois suivant compte pour la clôture du mois, orange avec un mois de retard, rouge au-delà ; hebdomadaire : vert jusqu'à 7 jours, orange jusqu'à 14), les périodes proposées et l'objectif annuel des archives (12 ou 52 relevés par dépôt).
 - Litres : nombre positif, 2 décimales au plus, jamais au-delà de la capacité de la cuve. Les 2 cuves GNR de 60 m³ de Saint-Sulpice, reliées à une jauge commune, se relèvent en un seul total (120 m³ au plus).
-- Prix moyen : saisi en €/m³ (4 décimales au plus), toujours restitué en €/L avec 3 décimales (1 765,00 €/m³ = 1,765 €/L), dans les données, les archives, l'historique et la fiche PDF remplie. La valeur de la consommation = litres × prix au litre affiché. Immatriculation en majuscules.
+- Prix facturé (consommation interne refacturée ; libellé « prix moyen » sur la fiche papier et le PDF) : saisi en €/m³ (4 décimales au plus), toujours restitué en €/L avec 3 décimales (1 765,00 €/m³ = 1,765 €/L), dans les données, les archives, l'historique et la fiche PDF remplie. Le montant refacturé = volume facturé × prix au litre affiché. Ce prix n'est pas le prix moyen d'achat de Logimatique. Immatriculation en majuscules.
 - Chaque relevé conserve une copie des lignes de la fiche du jour : si une fiche change plus tard (cuve ajoutée, capacité corrigée), les anciens relevés et leurs PDF restent identiques.
 - Les totaux par produit additionnent cuves et camions ; les lignes « consommation interne et divers » sont à part.
 - Le contrôle qui fait foi est celui de la base (`rs_normaliser`). `js/config.js` sert au contrôle en direct ; les deux appliquent les mêmes règles.
@@ -86,7 +86,7 @@ Aucun build. Bibliothèques chargées depuis un CDN : supabase-js 2.45.4, Chart.
 Depuis le 07/12/2026 (consigne de Quentin), dans l'onglet **Relevé**, pour un administrateur et un nouveau relevé :
 - « Ajouter une ligne » sous chaque partie : la ligne (cuve, cuves reliées, conso et divers, ou camion) s'ajoute à la fin de cette partie ;
 - « Ajouter une partie à la fiche » : nouvelle partie (ex. AdBlue), placée avant les camions ;
-- le crayon de chaque ligne : modifier (partie, produit, repère, capacité, seuil bas, n° de cuve ALX, prix moyen) ou retirer la ligne (deux clics).
+- le crayon de chaque ligne : modifier (partie, produit, repère, capacité, seuil bas, n° de cuve ALX, prix facturé) ou retirer la ligne (deux clics).
 
 Même enregistrement que l'onglet Dépôts (`rs_enregistrer_depot`) : contrôle en base (`rs_valider_lignes`) et trace dans l'historique. Les identifiants des lignes existantes ne changent jamais : le brouillon en cours, les relevés passés et leurs PDF restent rattachés. Un relevé en modification garde la fiche de son jour (pas de bouton).
 `js/config.js` ne sert plus qu'à la première installation (le script 20 n'écrase plus une fiche existante) et aux tests.
