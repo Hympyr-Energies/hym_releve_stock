@@ -23,6 +23,7 @@ Consigne de Quentin (05/12/2026) : chaque bloc répond à une décision. Le tabl
 | Direction | Dépôts | Tous les dépôts ont-ils fait leur relevé ? | Direction, début de mois : fraîcheur, remplissage, stock par produit |
 | Direction | Tendances | Comment évoluent nos stocks ? | Direction, achats : courbe sur 3 mois à tout l'historique, écarts d'un relevé à l'autre |
 | Comptabilité | Clôture | Quel stock retenir à la clôture du mois ? | Comptabilité, clôture mensuelle : stock par dépôt et par produit (cuves et camions), variation sur le mois précédent, alerte si un dépôt n'a pas de relevé, export CSV pour Excel |
+| Comptabilité | Valeur du stock | Quelle valeur de stock retenir à la clôture ? | DAF et comptabilité, clôture : stock Logimatique au prix moyen d'achat HT par dépôt et par produit, rapproché des relevés du même mois (écart = relevé − Logimatique), alerte si le dépôt P (achat-revente) n'est pas à 0 ou si une quantité est négative, export CSV |
 | Comptabilité | Conso interne | Combien refacture-t-on en consommation interne ? | Comptabilité : volume facturé × prix facturé au litre des lignes « consommation interne et divers », par période et par dépôt, export CSV |
 
 - Un relevé fait du 26 au 5 du mois suivant compte pour la clôture du mois (le plus récent s'il y en a plusieurs).
@@ -36,6 +37,15 @@ Bouton « Importer l'export ALX » de l'onglet Relevé (rôles saisie et admin).
 - Une ligne de fiche est préremplie si elle porte le n° de la cuve (propriété `alx`, réglée dans l'onglet Dépôts). Les autres lignes, les camions et les cuves absentes du fichier restent en saisie manuelle ; les cuves du fichier rattachées à aucune ligne sont listées comme ignorées.
 - L'import ne touche pas la base : il remplit les brouillons de la date choisie, dépôt par dépôt (pastille verte dans le sélecteur, mention « Export ALX · cuve n » sur la ligne). Un dépôt qui a déjà un relevé à cette date n'est pas prérempli. Chaque relevé s'enregistre ensuite comme d'habitude.
 - Alertes sans blocage : capacité dépassée, code « Carburant » de l'export différent du produit de la ligne (codes déduits de l'export du 04/12/2026 : 1 gazole, 5 GNR XTL, 7 GNR, 10 fioul ordinaire, 12 HVO, 13 fioul 4 saisons), cuve en double dans le fichier.
+
+## Import du stock Logimatique
+
+Données › Valeur du stock › « Importer Logimatique » (administrateurs, après le script SQL 52). Un ou plusieurs exports de stock, un CSV par dépôt (Windows-1252, « ; » : Date;Dépôt;Localisation;Code Produit;Désignation Produit;Unité;Quantité;Prix Achat H.T.;Total H.T.).
+- La colonne Date est celle du dernier mouvement ; l'arrêté est choisi à l'import (par défaut la date la plus récente).
+- Codes : 1 = fioul (ordinaire et 4 saisons confondus), 2 gazole, 2E gazole efficient, 2XTL gazole XTL, 4 GNR, 4XTL GNR XTL. Les autres codes (conso interne 2C, 2CS…) sont gardés et valorisés, sans rapprochement.
+- Réimporter un dépôt pour le même arrêté remplace ses lignes. Chaque import est tracé dans l'historique.
+- Un export fait après la saisie de l'inventaire donne des quantités identiques aux relevés : la valeur est juste, les écarts ne sont pas mesurables (l'outil le signale).
+- Lecture et rapprochement : js/logimatique.js, testés dans tests/logimatique.test.mjs (quantités fictives : le dépôt est public, aucun export réel n'y est versé).
 
 ## Règles
 
@@ -68,6 +78,7 @@ Masquer un bouton n'est pas une protection : les tables n'acceptent que la lectu
 | `js/pdf.js` | Fiches PDF A4, vierges ou remplies, une page par dépôt |
 | `js/app.js` | Session du portail, données Supabase, onglets |
 | `js/alx.js` | Lecture de l'export ALX et rapprochement avec les fiches (aucune dépendance) |
+| `js/logimatique.js` | Lecture de l'export de stock Logimatique et rapprochement avec la clôture des relevés (aucune dépendance) |
 | `supabase/sql/34_releve_camions_immat.sql` | Liste des immatriculations des camions (liste déroulante, gestion dans l'onglet Dépôts par un administrateur) |
 | `supabase/sql/33_releve_adblue.sql` | Produit AdBlue : colonne des camions, cuve possible dans un dépôt, contrôle et totaux en base |
 | `supabase/sql/32_releve_camion_fioul_4s.sql` | Colonne Fioul 4S des camions : contrôle et totaux en base |
