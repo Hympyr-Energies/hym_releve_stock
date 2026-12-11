@@ -60,12 +60,14 @@ test('rapprochement : fioul = FOD + FOD4S, écart = relevé − Logimatique, pro
   assert.equal(r.depotP.litres, 5000);
   assert.equal(r.valeur, 216160);
   assert.equal(r.identique, false);
+  assert.deepEqual(r.depotsIdentiques, []);
 });
 
 test('rapprochement : export fait après inventaire (tous les écarts nuls) et dépôt sans relevé', () => {
   const lignes = G.lireExport(A.lireCSV(DEPOT1)).lignes;
   const cl = { lignes: [{ fiche: { code: 1 }, releve: {}, totaux: { GO: 100500, GOXTL: 1200, FOD: 50000 } }] };
   assert.equal(G.rapprocher(lignes, cl).identique, true);
+  assert.deepEqual(G.rapprocher(lignes, cl).depotsIdentiques, ['1']);
   const sans = G.rapprocher(lignes, { lignes: [{ fiche: { code: 1 }, releve: null, totaux: {} }] });
   assert.equal(sans.ecart, null);
   assert.ok(sans.depots[0].rows.every(x => x.releve === null));
