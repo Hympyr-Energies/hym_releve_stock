@@ -284,7 +284,7 @@ function ligneForm(l, { jauge, prix, lecture, edl }) {
     <label class="fl-f lit">${l.type === 'jumelles' ? `Total des ${l.capacites.length} cuves` : 'Stock restant'}<span class="u-wrap">${inp('litres', cap ? `max ${C.litres(cap)}` : 'litres', 'num big', 'Stock restant en litres')}<em>L</em></span>
       ${cap ? `<span class="jb"><i data-jb="${l.id}"></i></span>` : ''}<span class="fl-info" data-info="${l.id}"></span>${S.alx[l.id] && !S.edit ? `<span class="chip alx" data-alx="${l.id}" title="Valeur reprise du « Stock mesuré » de l'export ALX">${ic('upload')}Export ALX · cuve ${esc(S.alx[l.id].cuve)}</span>` : ''}</label>
     ${jauge && !divers ? `<label class="fl-f">Relevé jauge${inp('jauge', l.note || 'Valeur lue', '', 'Relevé jauge')}</label>` : ''}
-    ${prix ? (l.prix ? `<label class="fl-f">Prix moyen<span class="u-wrap">${inp('prix', '0,00', 'num prix-m3', 'Prix moyen en euros par mètre cube')}<em>€/m³</em></span></label>` : '<span class="fl-f vide" aria-hidden="true"></span>') : ''}
+    ${prix ? (l.prix ? `<label class="fl-f">Prix facturé<span class="u-wrap">${inp('prix', '0,00', 'num prix-m3', 'Prix facturé en euros par mètre cube')}<em>€/m³</em></span></label>` : '<span class="fl-f vide" aria-hidden="true"></span>') : ''}
     <label class="fl-f obs">Observation${inp('obs', 'Facultatif', '', 'Observation')}</label>
     <div class="fl-err" data-err="${l.id}"></div></div>`;
 }
@@ -423,7 +423,7 @@ const BOARDS = [
   { k: 'depots', g: 'direction', i: 'depot', t: 'Dépôts', q: 'Tous les dépôts ont-ils fait leur relevé ?', p: 'Quel dépôt relancer, et quelles cuves sont basses. Touchez un dépôt pour ne voir que ses cuves.' },
   { k: 'tendances', g: 'direction', i: 'chart', t: 'Tendances', q: 'Comment évoluent nos stocks ?', p: 'La tendance sur plusieurs mois pour anticiper les achats, et ce qui a bougé depuis le relevé précédent.' },
   { k: 'cloture', g: 'compta', i: 'ledger', t: 'Clôture', q: 'Quel stock retenir à la clôture du mois ?', p: 'Stock de fin de mois par dépôt et par produit, en litres, comparé au mois précédent. Exportable pour la comptabilité.' },
-  { k: 'conso', g: 'compta', i: 'euro', t: 'Conso interne', q: 'Combien coûte la consommation interne ?', p: 'Litres notés sur les fiches, prix moyen et valeur (litres × prix moyen), relevé par relevé. Exportable.' }
+  { k: 'conso', g: 'compta', i: 'euro', t: 'Conso interne', q: 'Combien refacture-t-on en consommation interne ?', p: 'Volume et prix facturés notés sur les fiches, montant refacturé (litres × prix facturé), relevé par relevé. Exportable.' }
 ];
 const GROUPES = [['direction', 'Direction', 'Direction'], ['compta', 'Comptabilité', 'Compta']];
 const board = () => BOARDS.find(b => b.k === S.d.board) || BOARDS[0];
@@ -759,19 +759,19 @@ function consoRows() {
 }
 function renderConsoCorps() {
   const rows = consoRows(), per = (PERIODES.find(p => p[0] === S.d.periode) || [])[1], f = S.d.depot === 'tous' ? null : fiche(S.d.depot);
-  $('#dConsoSous').textContent = `${f ? f.nom : 'Tous les dépôts'} · ${per === 'Tout' ? 'tout l\'historique' : 'sur ' + per}. Valeur = litres × prix moyen au litre (saisi en €/m³ sur la fiche, divisé par 1 000), quand les deux sont notés.`;
+  $('#dConsoSous').textContent = `${f ? f.nom : 'Tous les dépôts'} · ${per === 'Tout' ? 'tout l\'historique' : 'sur ' + per}. Montant refacturé = volume facturé × prix facturé au litre (saisi en €/m³ sur la fiche, divisé par 1 000), quand les deux sont notés.`;
   const val = rows.filter(x => x.valeur !== null), lit = val.reduce((a, x) => a + x.litres, 0), eur = val.reduce((a, x) => a + x.valeur, 0);
-  $('#dConsoKpi').innerHTML = kpi('Valeur de la consommation interne', val.length ? `${C.euros(Math.round(eur * 100) / 100)} €` : '—', `${val.length} relevé${val.length > 1 ? 's' : ''} avec prix moyen`)
-    + kpi('Litres valorisés', val.length ? `${C.litresArrondis(lit)} L` : '—', 'lignes avec prix moyen')
-    + kpi('Prix moyen pondéré', lit ? `${C.eurosL(eur / lit)} €/L` : '—', 'valeur ÷ litres');
-  $('#dConso').innerHTML = rows.length ? `<table class="g t-conso"><thead><tr><th>Date</th><th>Dépôt</th><th>Ligne</th><th class="r">Litres</th><th class="r">Prix moyen</th><th class="r">Valeur</th></tr></thead><tbody>
+  $('#dConsoKpi').innerHTML = kpi('Montant refacturé', val.length ? `${C.euros(Math.round(eur * 100) / 100)} €` : '—', `${val.length} relevé${val.length > 1 ? 's' : ''} avec prix facturé`)
+    + kpi('Volume facturé', val.length ? `${C.litresArrondis(lit)} L` : '—', 'lignes avec prix facturé')
+    + kpi('Prix facturé moyen', lit ? `${C.eurosL(eur / lit)} €/L` : '—', 'montant ÷ volume');
+  $('#dConso').innerHTML = rows.length ? `<table class="g t-conso"><thead><tr><th>Date</th><th>Dépôt</th><th>Ligne</th><th class="r">Volume facturé</th><th class="r">Prix facturé</th><th class="r">Montant</th></tr></thead><tbody>
     ${rows.slice(0, 300).map(x => `<tr><td>${C.dateFr(x.releve.date_stock)}</td><td>${esc((fiche(x.releve.depot_code) || {}).court || x.releve.depot_code)}</td><td>${esc(x.ligne.libelle)}</td><td class="r num">${x.litres === null ? '' : C.litres(x.litres)}</td><td class="r num">${x.prix === null ? '' : C.eurosL(x.prix) + ' €/L'}</td><td class="r num">${x.valeur === null ? '<span class="s">—</span>' : '<b>' + C.euros(x.valeur) + ' €</b>'}</td></tr>`).join('')}</tbody>
-    ${val.length ? `<tfoot><tr><td colspan="3"><b>Total valorisé</b></td><td class="r num"><b>${C.litres(lit)}</b></td><td class="r num">${lit ? C.eurosL(eur / lit) + ' €/L' : ''}</td><td class="r num"><b>${C.euros(Math.round(eur * 100) / 100)} €</b></td></tr></tfoot>` : ''}</table>`
+    ${val.length ? `<tfoot><tr><td colspan="3"><b>Total refacturé</b></td><td class="r num"><b>${C.litres(lit)}</b></td><td class="r num">${lit ? C.eurosL(eur / lit) + ' €/L' : ''}</td><td class="r num"><b>${C.euros(Math.round(eur * 100) / 100)} €</b></td></tr></tfoot>` : ''}</table>`
     : `<div class="empty"><span class="ic">${ic('euro')}</span><h3>Aucune valeur sur la période</h3><p>Les lignes « consommation interne et divers » des fiches apparaissent ici dès qu'elles sont renseignées.</p></div>`;
 }
 function exporterConso() {
   const rows = consoRows(), per = (PERIODES.find(p => p[0] === S.d.periode) || [])[1], f = S.d.depot === 'tous' ? null : fiche(S.d.depot);
-  const csv = C.csv([[`Consommation interne et divers · ${f ? f.nom : 'tous les dépôts'} · ${per}`], [], ['Date du relevé', 'N° dépôt', 'Dépôt', 'Ligne', 'Litres', 'Prix moyen saisi (€/m³)', 'Prix moyen (€/L)', 'Valeur (€)'],
+  const csv = C.csv([[`Consommation interne et divers · ${f ? f.nom : 'tous les dépôts'} · ${per}`], [], ['Date du relevé', 'N° dépôt', 'Dépôt', 'Ligne', 'Volume facturé (L)', 'Prix facturé saisi (€/m³)', 'Prix facturé (€/L)', 'Montant refacturé (€)'],
     ...rows.map(x => [C.dateFr(x.releve.date_stock), x.releve.depot_code, (fiche(x.releve.depot_code) || {}).nom || '', x.ligne.libelle, x.litres, x.prixM3, x.prix, x.valeur])]);
   telecharger(`conso_interne_${aujourdhui()}.csv`, csv);
 }
@@ -1133,7 +1133,7 @@ function ligneEdHTML(l, i, n) {
   const prod = t === 'cuve' || t === 'jumelles' ? `<select class="in" data-f="produit" aria-label="Produit">${opt(C.ORDRE_PRODUITS.map(p => [p, C.PRODUITS[p].nom]), l.produit)}</select>`
     : t === 'divers' ? `<input class="in" data-f="libelle" value="${esc(l.libelle || '')}" placeholder="Additif, Conso interne…" maxlength="60" aria-label="Libellé">` : '<span class="ed-vide">Immatriculation et litres saisis au relevé</span>';
   const rep = t === 'cuve' ? `<input class="in" data-f="cuve" value="${esc(l.cuve || '')}" placeholder="facultatif" maxlength="40" aria-label="Repère de la cuve">`
-    : t === 'divers' ? `<button type="button" class="tog ${l.prix ? 'on' : ''}" data-f="prix" aria-pressed="${!!l.prix}"><span class="bx">${ic('check')}</span>Prix moyen</button>` : '<span></span>';
+    : t === 'divers' ? `<button type="button" class="tog ${l.prix ? 'on' : ''}" data-f="prix" aria-pressed="${!!l.prix}"><span class="bx">${ic('check')}</span>Prix facturé</button>` : '<span></span>';
   const cap = t === 'camion' ? '<span></span>' : `<span class="u-wrap"><input class="in num" data-f="cap" value="${esc(l._cap || '')}" inputmode="decimal" placeholder="${t === 'jumelles' ? '60 + 60' : t === 'divers' ? 'facultatif' : 'à compléter'}" aria-label="Capacité en m³"><em>m³</em></span>`;
   const seuil = t === 'cuve' || t === 'jumelles' ? `<span class="u-wrap"><input class="in num" data-f="seuil" value="${esc(l._seuil ?? '')}" inputmode="decimal" placeholder="défaut" aria-label="Seuil bas en m³"><em>m³</em></span>` : '<span></span>';
   const alx = t === 'camion' ? '<span></span>' : `<input class="in num" data-f="alx" value="${esc(l.alx || '')}" placeholder="manuel" maxlength="12" aria-label="N° de cuve ALX">`;
@@ -1322,7 +1322,7 @@ function renderLigneModal() {
   if (t !== 'camion') out.push(champ(t === 'jumelles' ? 'Capacités des cuves reliées' : `Capacité${t === 'divers' ? ' <i class="s">facultatif</i>' : ''}`, `<span class="u-wrap"><input class="in num" data-f="cap" value="${esc(l._cap || '')}" inputmode="decimal" placeholder="${t === 'jumelles' ? '60 + 60' : '40'}"><em>m³</em></span>`));
   if (t === 'cuve' || t === 'jumelles') out.push(champ('Seuil bas <i class="s">facultatif</i>', `<span class="u-wrap"><input class="in num" data-f="seuil" value="${esc(l._seuil ?? '')}" inputmode="decimal" placeholder="défaut"><em>m³</em></span>`));
   if (t !== 'camion') out.push(champ('N° de cuve ALX <i class="s">facultatif</i>', `<input class="in num" data-f="alx" value="${esc(l.alx || '')}" maxlength="12" placeholder="manuel" inputmode="numeric">`));
-  if (t === 'divers') out.push(`<div class="field"><span class="lg-lib">Fiche</span><button type="button" class="tog ${l.prix ? 'on' : ''}" data-f="prix" aria-pressed="${!!l.prix}"><span class="bx">${ic('check')}</span>Prix moyen (€/m³)</button></div>`);
+  if (t === 'divers') out.push(`<div class="field"><span class="lg-lib">Fiche</span><button type="button" class="tog ${l.prix ? 'on' : ''}" data-f="prix" aria-pressed="${!!l.prix}"><span class="bx">${ic('check')}</span>Prix facturé (€/m³)</button></div>`);
   if (t === 'camion') out.push(`<div class="tile note-ok lg-full">${ic('truck')}<div><b>Une ligne camion de plus</b><span>Immatriculation choisie dans la liste et litres par produit, saisis au relevé.</span></div></div>`);
   $('#lgCorps').innerHTML = out.join('');
 }
